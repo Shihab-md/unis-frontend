@@ -1,3 +1,5 @@
+import { useLanguage } from "../../i18n/LanguageContext";
+import { translateInvoiceBilling } from "../../i18n/invoiceBillingText";
 import React, { useEffect, useState } from "react";
 import SummaryCard from "./SummaryCard";
 import CommonHeader from "./CommonHeader";
@@ -20,6 +22,7 @@ const AccountsPage = () => {
   const [summary, setSummary] = useState(null)
   const navigate = useNavigate()
   const { user, can } = useAuth()
+  const { language, tr } = useLanguage()
 
   const role = String(user?.role || "").toLowerCase();
   const canAccounts = can(PERMISSIONS.ACCOUNTS_VIEW);
@@ -85,6 +88,8 @@ const AccountsPage = () => {
             />
           </Link> : null}
 
+        {canAccounts && ["superadmin", "hqadmin"].includes(role) && can(PERMISSIONS.ACCOUNTS_INVOICE_CANCEL_VIEW) ?
+          <Link to="/dashboard/accounts/cancel-invoices"><SummaryCard icon={<FaRegClock />} text={translateInvoiceBilling("Cancel Invoices", language, tr)} number="*" color="bg-rose-600" /></Link> : null}
         {canPayroll ?
           <Link to="/dashboard/accounts/payroll" >
             <SummaryCard

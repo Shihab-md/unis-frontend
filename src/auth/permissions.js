@@ -75,6 +75,8 @@ export const PERMISSIONS = Object.freeze({
   INSPECTION_CREATE: "inspection.create",
 
   ACCOUNTS_VIEW: "accounts.view",
+  ACCOUNTS_INVOICE_CANCEL_VIEW: "accounts.invoice_cancel.view",
+  ACCOUNTS_INVOICE_CANCEL: "accounts.invoice_cancel.cancel",
   ACCOUNTS_SCHOOL_INVOICES_VIEW: "accounts.school_invoices.view",
   ACCOUNTS_PAYMENT_BATCH_SUBMIT: "accounts.payment_batch.submit",
   ACCOUNTS_BATCH_HISTORY_VIEW: "accounts.payment_batch.history.view",
