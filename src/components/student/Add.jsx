@@ -453,7 +453,7 @@ const Add = () => {
 
     if (name === "courseId1") {
       const selectedCourse = getCourseById(safeCourses, value);
-      const nextFees1 = selectedCourse?.fees || "";
+      const nextFees1 = selectedCourse?.fees ?? "";
       setFees1Val(nextFees1);
       nextFormData.fees1 = nextFees1;
 
@@ -463,22 +463,22 @@ const Add = () => {
       }
     } else if (name === "courseId2") {
       const selectedCourse = getCourseById(safeCourses, value);
-      const nextFees2 = selectedCourse?.fees || "";
+      const nextFees2 = selectedCourse?.fees ?? "";
       setFees2Val(nextFees2);
       nextFormData.fees2 = nextFees2;
     } else if (name === "courseId3") {
       const selectedCourse = getCourseById(safeCourses, value);
-      const nextFees3 = selectedCourse?.fees || "";
+      const nextFees3 = selectedCourse?.fees ?? "";
       setFees3Val(nextFees3);
       nextFormData.fees3 = nextFees3;
     } else if (name === "courseId4") {
       const selectedCourse = getCourseById(safeCourses, value);
-      const nextFees4 = selectedCourse?.fees || "";
+      const nextFees4 = selectedCourse?.fees ?? "";
       setFees4Val(nextFees4);
       nextFormData.fees4 = nextFees4;
     } else if (name === "courseId5") {
       const selectedCourse = getCourseById(safeCourses, value);
-      const nextFees5 = selectedCourse?.fees || "";
+      const nextFees5 = selectedCourse?.fees ?? "";
       setFees5Val(nextFees5);
       nextFormData.fees5 = nextFees5;
     } else if (name === "hostelFees") {
