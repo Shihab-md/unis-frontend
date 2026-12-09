@@ -93,6 +93,9 @@ export const PERMISSIONS = Object.freeze({
   NOTIFICATIONS_SEND: "notifications.send",
   NOTIFICATIONS_SENT_HISTORY_VIEW: "notifications.sent_history.view",
 
+  FORMS_DOCUMENT_VIEW: "forms.documents.view",
+  FORMS_DOCUMENT_DOWNLOAD: "forms.documents.download",
+  FORMS_DOCUMENT_MANAGE: "forms.documents.manage",
   HELP_DESK_VIEW: "helpdesk.view",
   HELP_DESK_CREATE: "helpdesk.create",
   HELP_DESK_REPLY: "helpdesk.reply",

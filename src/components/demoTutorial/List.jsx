@@ -1,3 +1,4 @@
+import { SupportBackLink } from "../support/SupportServices";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -278,6 +279,7 @@ const List = () => {
   return (
     <div className="min-h-screen">
       <div className="mx-auto max-w-7xl p-3 md:p-5" dir={direction} style={{ fontFamily }}>
+      <SupportBackLink />
       <div className="rounded-lg border bg-white p-4 shadow-lg">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>

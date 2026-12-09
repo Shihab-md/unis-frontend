@@ -1,3 +1,4 @@
+import { SupportBackLink } from "../support/SupportServices";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Swal from "sweetalert2";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -824,6 +825,7 @@ export default function HelpDeskPage() {
   return (
     <>
       <div className="p-3 lg:p-5 bg-repeat mt-3" dir={direction} style={{ fontFamily }}>
+        <SupportBackLink />
         <div className="text-center">
           <h3 className="text-base lg:text-2xl font-bold px-5 py-0 text-gray-600">
             {title}
