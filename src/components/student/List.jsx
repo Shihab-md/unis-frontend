@@ -45,6 +45,9 @@ const List = () => {
   const [schools, setSchools] = useState([]);
   const [inputOptions, setInputOptions] = useState([]);
   const [students, setStudents] = useState([]);
+  const [listAcademicYear, setListAcademicYear] = useState(null);
+  const listRead = useRef(0), listAbort = useRef(null), listMounted = useRef(true);
+  useEffect(() => { listMounted.current = true; return () => { listMounted.current = false; listAbort.current?.abort(); }; }, []);
   const [prevStudents, setPrevStudents] = useState([]);
   const [supLoading, setSupLoading] = useState(false);
   const [filtering, setFiltering] = useState(false);
@@ -61,7 +64,7 @@ const List = () => {
 
   const canAddStudent =
     can(PERMISSIONS.STUDENT_CREATE) &&
-    (userRole === "superadmin" || userRole === "hqadmin" || userRole === "admin");
+    (userRole === "superadmin" || userRole === "hqadmin");
 
   let schoolId;
   let schoolName;
@@ -115,6 +118,8 @@ const List = () => {
   };
 
   const getCurrentAcademicYearInfo = () => {
+    if (listAcademicYear?.label) return { label: listAcademicYear.label,
+      mode: getCleanStorageValue("acYear") ? tr("Filtered AC Year") : tr("Active AC Year"), isFiltered: Boolean(getCleanStorageValue("acYear")) };
     const filteredAcYearId = getCleanStorageValue('acYear');
     const activeAcYear = academicYears.find((academicYear) => academicYear?.active === "Active");
 
@@ -131,15 +136,6 @@ const List = () => {
       mode: tr("Active AC Year"),
       isFiltered: false,
     };
-  };
-
-  const safeParseJSON = (value, fallback = null) => {
-    try {
-      if (!value) return fallback;
-      return JSON.parse(value);
-    } catch (_) {
-      return fallback;
-    }
   };
 
   const getStudentContactNumber = (student) => {
@@ -347,72 +343,31 @@ const List = () => {
   };
 
   const getFilteredStudents = async () => {
-    setFiltering(true);
+    listAbort.current?.abort(); const controller = new AbortController(); listAbort.current = controller;
+    const request = ++listRead.current;
+    setFiltering(true); setStudents([]); setFilteredStudents(null); setListAcademicYear(null);
+    localStorage.removeItem("students");
     try {
-      const responnse = await axios.get(
+      const response = await axios.get(
         (await getBaseUrl()).toString() + "student/byFilter/"
-        + localStorage.getItem('schoolId') + "/"
-        + getFilterPathValue('courseId') + "/"
-        + getFilterPathValue('status') + "/"
-        + getFilterPathValue('acYear') + "/"
-        + getFilterPathValue('maritalStatus') + "/"
-        + getFilterPathValue('hosteller') + "/"
-        + getFilterPathValue('year') + "/"
-        + getFilterPathValue('instituteId') + "/"
-        + getFilterPathValue('courseStatus'),
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        }
+        + localStorage.getItem("schoolId") + "/"
+        + getFilterPathValue("courseId") + "/" + getFilterPathValue("status") + "/"
+        + getFilterPathValue("acYear") + "/" + getFilterPathValue("maritalStatus") + "/"
+        + getFilterPathValue("hosteller") + "/" + getFilterPathValue("year") + "/"
+        + getFilterPathValue("instituteId") + "/" + getFilterPathValue("courseStatus"),
+        { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }, signal: controller.signal }
       );
-
-      if (responnse.data.success) {
-        // let sno = 1;
-        // const data = responnse.data.students.map((student) => ({
-        //   _id: student._id,
-        //   sno: sno++,
-        //   name: student.userId?.name,
-        //   schoolName: student.schoolId?.nameEnglish,
-        //   rollNumber: student.rollNumber,
-        //   doa: student.doa,
-        //   dob: student.dob,
-        //   address: student.address,
-        //   city: student.city,
-        //   district: student.districtStateId ? student.districtStateId?.district + ", " + student.districtStateId?.state : "",
-        //   active: student.active,
-        //   feesPaid: student.feesPaid,
-        //   remarks: student.remarks,
-        //   about: student.about,
-        //   gender: student.gender,
-        //   maritalStatus: student.maritalStatus,
-        //   hostel: student.hostel,
-        //   course: student.courses && student.courses?.length > 0
-        //     ? student.courses.map(course => course.name ? course.name + "(" + course.years + ")" + ", " : "")
-        //     : "",
-        //   courses: student.courses && student.courses?.length > 0 ? student.courses : null,
-        //   fatherName: student.fatherName ? student.fatherName : student.motherName ? student.motherName : student.guardianName ? student.guardianName : "",
-        //   action: (<StudentButtons Id={student._id} />),
-        // }));
-
-        let sno = 1;
-        const data = responnse.data.students.map((student) =>
-          mapStudentForList(student, sno++, getFilteredStudents)
-        );
-
-        setStudents(data);
-        setFilteredStudents(data);
-        localStorage.removeItem('students');
-        localStorage.setItem('students', JSON.stringify(responnse.data));
-      }
+      if (controller.signal.aborted || request !== listRead.current || !listMounted.current) return;
+      if (!response.data?.success || !Array.isArray(response.data.students)) throw new Error("Invalid student list response");
+      let sno = 1;
+      const data = response.data.students.map((student) => mapStudentForList(student, sno++, getFilteredStudents));
+      setStudents(data); setFilteredStudents(data);
+      setListAcademicYear(response.data.academicYear || null);
     } catch (error) {
-      console.log(error.message);
-      if (error.response && !error.response.data.success) {
-        showSwalAlert("Error!", error.response.data.error, "error");
+      if (!controller.signal.aborted && request === listRead.current && listMounted.current) {
+        showSwalAlert("Error!", error.response?.data?.error || tr("Unable to load students."), "error");
       }
-    } finally {
-      setFiltering(false);
-    }
+    } finally { if (request === listRead.current && listMounted.current) setFiltering(false); }
   };
 
   const handleImport = async (e) => {
@@ -870,7 +825,6 @@ const List = () => {
     }
 
     const fetchStudents = async () => {
-      const data = localStorage.getItem('students');
       console.log(
         "Course Id : " + localStorage.getItem('courseId')
         + ", Status : " + localStorage.getItem('status')
@@ -895,65 +849,8 @@ const List = () => {
   }, []);
 
   const getStudents = async () => {
-    const onStudentDelete = () => {
-      const data = localStorage.getItem('students');
-      if (data) {
-        console.log("333");
-        getFilteredStudents();
-      } else {
-        console.log("444");
-        getStudents();
-      }
-    };
-
-    const data = localStorage.getItem('students');
-    const parsedLocalData = safeParseJSON(data, null);
-    console.log("Existing Data - ", parsedLocalData);
-
-    if (
-      parsedLocalData &&
-      (
-        hasStudentFilterApplied()
-      )
-    ) {
-      // let sno = 1;
-      // const data1 = parsedLocalData.students.map((student) => ({
-      //   _id: student._id,
-      //   sno: sno++,
-      //   name: student.userId?.name,
-      //   schoolName: student.schoolId?.nameEnglish,
-      //   rollNumber: student.rollNumber,
-      //   doa: student.doa,
-      //   dob: student.dob,
-      //   address: student.address,
-      //   city: student.city,
-      //   district: student.districtStateId ? student.districtStateId?.district + ", " + student.districtStateId?.state : "",
-      //   active: student.active,
-      //   feesPaid: student.feesPaid,
-      //   remarks: student.remarks,
-      //   about: student.about,
-      //   gender: student.gender,
-      //   maritalStatus: student.maritalStatus,
-      //   hostel: student.hostel,
-      //   course: student.courses && student.courses?.length > 0
-      //     ? student.courses.map(course => course.name ? course.name + "(" + course.years + ")" + ", " : "")
-      //     : "",
-      //   courses: student.courses && student.courses?.length > 0 ? student.courses : null,
-      //   fatherName: student.fatherName ? student.fatherName : student.motherName ? student.motherName : student.guardianName ? student.guardianName : "",
-      //   action: (<StudentButtons Id={student._id} onStudentDelete={onStudentDelete} />),
-      // }));
-
-      let sno = 1;
-      const data1 = parsedLocalData.students.map((student) =>
-        mapStudentForList(student, sno++, onStudentDelete)
-      );
-
-      setStudents(data1);
-      setFilteredStudents(data1);
-      console.log("Data from local storage");
-    } else {
-      console.log("schoolId : " + localStorage.getItem('schoolId'));
-
+    setSupLoading(true);
+    try {
       if (!localStorage.getItem('schoolId')) {
         // Supervisor must see only Niswans assigned to that Supervisor.
         // Other read roles keep the existing cached Niswan source.
@@ -1022,73 +919,12 @@ const List = () => {
       } else {
         schoolId = localStorage.getItem('schoolId');
       }
-
-      setSupLoading(true);
-      if (schoolId) {
-        setFilteredStudents(null);
-        try {
-          const responnse = await axios.get(
-            (await getBaseUrl()).toString() + "student/bySchoolId/" + schoolId,
-            {
-              headers: {
-                Authorization: `Bearer ${localStorage.getItem("token")}`,
-              },
-            }
-          );
-
-          if (responnse.data.success) {
-            // let sno = 1;
-            // const data = responnse.data.students.map((student) => ({
-            //   _id: student._id,
-            //   sno: sno++,
-            //   name: student.userId?.name,
-            //   schoolName: student.schoolId?.nameEnglish,
-            //   rollNumber: student.rollNumber,
-            //   doa: student.doa,
-            //   dob: student.dob,
-            //   address: student.address,
-            //   city: student.city,
-            //   district: student.districtStateId ? student.districtStateId?.district + ", " + student.districtStateId?.state : "",
-            //   active: student.active,
-            //   feesPaid: student.feesPaid,
-            //   remarks: student.remarks,
-            //   about: student.about,
-            //   gender: student.gender,
-            //   maritalStatus: student.maritalStatus,
-            //   hostel: student.hostel,
-            //   course: student.courses && student.courses?.length > 0
-            //     ? student.courses.map(course => course.name ? course.name + "(" + course.years + ")" + ", " : "")
-            //     : "",
-            //   courses: student.courses && student.courses?.length > 0 ? student.courses : null,
-            //   contactNumber: student.fatherNumber ? student.fatherNumber : student.motherNumber ? student.motherNumber : student.guardianNumber ? student.guardianNumber : "-",
-            //   fatherName: student.fatherName ? student.fatherName : student.motherName ? student.motherName : student.guardianName ? student.guardianName : "",
-            //   action: (<StudentButtons Id={student._id} onStudentDelete={onStudentDelete} />),
-            // }));
-
-            let sno = 1;
-            const data = responnse.data.students.map((student) =>
-              mapStudentForList(student, sno++, onStudentDelete)
-            );
-
-            setStudents(data);
-            setFilteredStudents(data);
-            localStorage.removeItem('students');
-            localStorage.setItem('students', JSON.stringify(responnse.data));
-          }
-        } catch (error) {
-          console.log(error.message);
-          if (error.response && !error.response.data.success) {
-            showSwalAlert("Error!", error.response.data.error, "error");
-            navigate("/dashboard");
-          }
-        } finally {
-          setSupLoading(false);
-        }
-      } else {
-        showSwalAlert("Info!", tr("Niswan NOT selected."), "info");
-        navigate("/dashboard");
-      }
-    }
+      if (!listMounted.current) return;
+      if (schoolId) await getFilteredStudents();
+      else { showSwalAlert("Info!", tr("Niswan NOT selected."), "info"); navigate("/dashboard"); }
+    } catch (error) {
+      if (listMounted.current) showSwalAlert("Error!", error?.response?.data?.error || error?.message || tr("Unable to load students."), "error");
+    } finally { if (listMounted.current) setSupLoading(false); }
   };
 
   const handleResetFilters = async () => {
@@ -1265,7 +1101,7 @@ const List = () => {
                 {getCleanStorageValue('acYear') ? (
                   <span className='text-blue-500'>
                     {tr("AC year")}: <span className='text-gray-500'>
-                      {academicYears.filter(acYear => acYear._id === getCleanStorageValue('acYear')).map(acYear => acYear.acYear) + ", "}
+                      {(listAcademicYear?.label || academicYears.filter(acYear => acYear._id === getCleanStorageValue('acYear')).map(acYear => acYear.acYear).join(", ")) + ", "}
                     </span>
                   </span>
                 ) : null}
