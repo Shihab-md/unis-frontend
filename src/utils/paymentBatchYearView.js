@@ -42,6 +42,7 @@ export const buildBatchYearCsv = (batches, yearLabel) => {
         "ItemAmount",
         "ItemStatus",
         "ItemError",
+        "Address",
       ]
         .map(esc)
         .join(",")
@@ -59,6 +60,7 @@ export const buildBatchYearCsv = (batches, yearLabel) => {
         referenceNo: b?.referenceNo || "",
         schoolCode: school?.code || "",
         schoolName: school?.nameEnglish || "",
+        address: school?.address || "",
         district: ds?.district || "",
         state: ds?.state || "",
         totalAmount: yearBatchAmount(b),
@@ -95,6 +97,7 @@ export const buildBatchYearCsv = (batches, yearLabel) => {
             "",
             "",
             "",
+            batchBase.address,
           ]
             .map(esc)
             .join(",")
@@ -134,6 +137,7 @@ export const buildBatchYearCsv = (batches, yearLabel) => {
             it?.amount ?? "",
             it?.status || "",
             it?.error || "",
+            batchBase.address,
           ]
             .map(esc)
             .join(",")

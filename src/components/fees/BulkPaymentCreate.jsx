@@ -1,3 +1,4 @@
+import { formatNiswanLabel } from "../../utils/niswanLabel";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { fetchDueInvoices, createPaymentBatch } from "../../api/feesApi.js";
 import { uploadPaymentProofToDrive } from "../../api/integrationsApi.js";
@@ -406,10 +407,11 @@ export default function BulkPaymentCreate() {
               .sort((a, b) => String(a?.code || "").localeCompare(String(b?.code || "")))
               .map((school) => (
                 <option key={school._id} value={school._id}>
-                  {school.code ? `${school.code} - ` : ""}{school.nameEnglish || school.name || "Niswan"}
+                  {formatNiswanLabel(school, "Niswan")}
                 </option>
               ))}
           </select>
+          {schoolId && <p className="mt-1 whitespace-normal break-words text-xs text-slate-600">{formatNiswanLabel(schools.find((school) => String(school._id) === String(schoolId)))}</p>}
         </div>
       ) : null}
 
