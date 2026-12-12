@@ -1,3 +1,5 @@
+import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
+import { formatNiswanLabel } from "../../utils/niswanLabel";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { showSwalAlert, LinkIcon, getPrcessing } from "../../utils/CommonHelper";
 import { fetchSentBatches } from "../../api/feesBatchesApi";
@@ -10,7 +12,7 @@ import { isHqAccountsRole } from "../../auth/roles";
 import { yearBatchAmount, yearBatchCount, isAcademicYearResponse, buildBatchYearCsv } from "../../utils/paymentBatchYearView";
 
 export default function PaymentBatchesList() {
-  const { can } = useAuth();
+  const { user, can } = useAuth();
   const canViewHistory = can(PERMISSIONS.ACCOUNTS_BATCH_HISTORY_VIEW);
   const role = localStorage.getItem("role");
   const isHQ = isHqAccountsRole(role);
@@ -278,19 +280,20 @@ export default function PaymentBatchesList() {
         {isHQ ? (
           <div className="md:col-span-5">
             <label className="block text-xs font-semibold text-slate-700 mb-1">Niswan</label>
-            <select className="w-full border p-2 text-sm rounded" value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+            <SearchableNiswanSelect schools={availableSchools} className="w-full border p-2 text-sm rounded" value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
               <option value="ALL">All Niswans</option>
               {availableSchools.map((s) => (
                 <option key={s._id} value={s._id}>
-                  {s.code} : {s.nameEnglish}
+                  {formatNiswanLabel(s, "-")}
                 </option>
               ))}
-            </select>
+            </SearchableNiswanSelect>
+            {schoolId !== "ALL" && <p className="mt-1 whitespace-normal break-words text-xs text-slate-600">{formatNiswanLabel(availableSchools.find((school) => String(school._id) === String(schoolId)))}</p>}
           </div>
         ) : (
           <div className="md:col-span-5">
             <label className="block text-xs font-semibold text-slate-700 mb-1">Niswan</label>
-            <input className="w-full border p-2 text-sm rounded bg-gray-50" value={localStorage.getItem("schoolName") || ""} readOnly />
+            <div className="w-full whitespace-normal break-words border p-2 text-sm rounded bg-gray-50" aria-label="Niswan">{user?.schoolName || localStorage.getItem("schoolName") || "-"}</div>
           </div>
         )}
 
@@ -373,7 +376,7 @@ export default function PaymentBatchesList() {
             const paidDate = b.paidDate ? new Date(b.paidDate).toLocaleDateString() : "-";
             const totalAmount = `₹ ${yearBatchAmount(b).toLocaleString("en-IN")}`;
             const niswanLabel =
-              [b?.schoolId?.code, b?.schoolId?.nameEnglish].filter(Boolean).join(" : ") || "-";
+              formatNiswanLabel(b?.schoolId, "-");
 
             return (
               <div key={b._id} className="border-t">

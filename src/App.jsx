@@ -1,3 +1,7 @@
+import SupportServices from "./components/support/SupportServices";
+import FormsDocuments from "./components/support/FormsDocuments";
+import DocumentViewer from "./components/support/DocumentViewer";
+import CancelInvoices from "./components/fees/CancelInvoices";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import HomePage from "./pages/HomePage";
 import Login from "./pages/Login";
@@ -190,6 +194,9 @@ function App() {
           <Route path="/dashboard/database-backup" element={<DatabaseBackup />} />
           <Route path="/dashboard/profile" element={<ProfilePage />}></Route>
           <Route path="/dashboard/notifications" element={<NotificationsPage />}></Route>
+          <Route path="/dashboard/support-services" element={<SupportServices />} />
+          <Route path="/dashboard/support-services/forms-documents" element={<FormsDocuments />} />
+          <Route path="/dashboard/support-services/forms-documents/:id/view" element={<DocumentViewer />} />
           <Route path="/dashboard/help-desk" element={<HelpDeskPage />}></Route>
           <Route path="/dashboard/demo-tutorial" element={<DemoTutorialList />}></Route>
           <Route path="/dashboard/demo-tutorial/add" element={<DemoTutorialForm />}></Route>
@@ -207,6 +214,7 @@ function App() {
           <Route path="/dashboard/reports/:category/:reportId" element={<ReportsHome />} />
           <Route path="/dashboard/reports/student-year-end" element={<StudentYearEndReport />} />
 
+          <Route path="/dashboard/accounts/cancel-invoices" element={<CancelInvoices />} />
           <Route path="/dashboard/accountsPage" element={<AccountsPage />}></Route>
           <Route path="/dashboard/accounts/payroll" element={<AccountsFinancePage key="accounts-payroll" section="payroll" />} />
           <Route path="/dashboard/accounts/ta-approvals" element={<AccountsFinancePage key="accounts-ta" section="ta-approvals" />} />

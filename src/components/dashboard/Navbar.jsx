@@ -21,7 +21,7 @@ const Navbar = () => {
   return (
     <div
       className={`relative flex items-center text-white justify-between bg-teal-600 px-5 text-shadow-lg overflow-visible z-50 
-        ${isHQ ? "h-18" : "h-28"}`}
+        ${isHQ ? "h-18" : "min-h-28 py-2"}`}
     >
       <div className="relative">
         <div className="absolute -inset-1 rounded-2xl bg-gradient-to-br from-indigo-500 via-teal-400 to-amber-400 blur-md opacity-70" />
@@ -46,8 +46,8 @@ const Navbar = () => {
         )}
 
         {!isHQ && (
-          <span className="text-center px-2 text-[9px] md:text-[12px] lg:text-sm text-teal-100 mt-1 mb-2" dir="ltr">
-            {localStorage.getItem("schoolName") || "-"}
+          <span className="whitespace-normal break-words text-center px-2 text-[9px] md:text-[12px] lg:text-sm text-teal-100 mt-1 mb-2" dir="auto">
+            {user?.schoolName || localStorage.getItem("schoolName") || "-"}
           </span>
         )}
       </div>

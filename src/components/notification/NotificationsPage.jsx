@@ -1,3 +1,4 @@
+import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Swal from "sweetalert2";
 import { useNavigate } from "react-router-dom";
@@ -661,7 +662,7 @@ export default function NotificationsPage() {
 
         <div>
           <label className="text-[11px] font-bold text-slate-600">{tr("Target Niswan")}</label>
-          <select
+          <SearchableNiswanSelect schools={safeSchools}
             value={sentFilters.schoolId}
             onChange={(event) => updateSentFilter("schoolId", event.target.value)}
             className={selectClass}
@@ -673,7 +674,7 @@ export default function NotificationsPage() {
                 {school.code} : {school.nameEnglish}
               </option>
             ))}
-          </select>
+          </SearchableNiswanSelect>
         </div>
 
         <div>
@@ -893,7 +894,7 @@ export default function NotificationsPage() {
                   </label>
                 </div>
 
-                <select
+                <SearchableNiswanSelect schools={safeSchools}
                   multiple
                   disabled={selectAllSchools}
                   value={selectedSchoolIds}
@@ -905,10 +906,10 @@ export default function NotificationsPage() {
                       {school.code} : {school.nameEnglish}
                     </option>
                   ))}
-                </select>
+                </SearchableNiswanSelect>
 
                 <p className="mt-1 text-[10px] text-slate-400">
-                  {tr("Hold Ctrl key to select multiple Niswans. If Select All is checked, selected roles will be targeted across all Niswans.")}
+                  {tr("{{count}} selected Niswan(s)", { count: selectedSchoolCount })}
                 </p>
               </div>
             </div>

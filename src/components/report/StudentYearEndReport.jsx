@@ -1,3 +1,4 @@
+import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import ReportsBreadcrumbs from "./ReportsBreadcrumbs";
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
@@ -7,7 +8,7 @@ import { normalizeRole } from "../../auth/roles";
 import { fetchStudentYearEndReport, fetchStudentYearEndStudents, downloadStudentYearEndReport, studentYearEndError } from "../../api/studentYearEndReportApi";
 import { translateStudentYearEnd, yearEndStatusText, YEAR_END_REASON_TEXT } from "../../i18n/studentYearEndReportText";
 
-const initialFilters = { supervisorId: "", schoolId: "", courseId: "", status: "" };
+const initialFilters = { acYear: "", supervisorId: "", schoolId: "", courseId: "", status: "" };
 const statuses = ["DONE", "PENDING", "NEEDS_REVIEW"];
 const decisions = ["UNRESOLVED", "PROMOTED", "NOT_PROMOTED", "COMPLETED", "PENDING", "NEEDS_REVIEW"];
 const numberText = (value) => Number(value || 0).toLocaleString("en-IN");
@@ -15,6 +16,10 @@ const badgeStyle = (status) => status === "DONE" || status === "COMPLETED" || st
   ? "bg-emerald-100 text-emerald-900" : status === "NEEDS_REVIEW" ? "bg-rose-100 text-rose-900" : "bg-amber-100 text-amber-900";
 
 export default function StudentYearEndReport() {
+  const { user } = useAuth();
+  return <YearEndReport key={`${user?._id || user?.id || ""}:${user?.role || ""}`} />;
+}
+function YearEndReport() {
   const { user, can } = useAuth();
   const { language, tr, direction, fontFamily } = useLanguage();
   const t = (value) => translateStudentYearEnd(value, language, tr);
@@ -22,14 +27,17 @@ export default function StudentYearEndReport() {
   const canExport = allowed && can(PERMISSIONS.REPORTS_EXPORT);
   const [filters, setFilters] = useState(initialFilters);
   const [report, setReport] = useState(null);
-  const [meta, setMeta] = useState({ schools: [], courses: [], supervisors: [] });
+  const [meta, setMeta] = useState({ academicYears: [], schools: [], courses: [], supervisors: [] });
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [details, setDetails] = useState(null), [detailBusy, setDetailBusy] = useState(false), [detailError, setDetailError] = useState("");
   const [detailSchool, setDetailSchool] = useState(""), [decision, setDecision] = useState(""), [page, setPage] = useState(1);
   const [exportBusy, setExportBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [detailRefresh, setDetailRefresh] = useState(0);
-  const reportRequest = React.useRef(0), detailRequest = React.useRef(0);
+  const reportRequest = React.useRef(0), detailRequest = React.useRef(0), exportRequest = React.useRef(0);
+  const exportAbort = React.useRef(null), exporting = React.useRef(false), mounted = React.useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; exportAbort.current?.abort(); }; }, []);
+  useEffect(() => { if (!canExport) { exportRequest.current++; exportAbort.current?.abort(); exporting.current = false; setExportBusy(false); } }, [canExport]);
   const detailDialogRef = React.useRef(null), detailCloseRef = React.useRef(null);
   const detailOpen = allowed && Boolean(detailSchool);
   const closeDetails = React.useCallback(() => {
@@ -63,8 +71,8 @@ export default function StudentYearEndReport() {
     setDetails(null); setDetailError(""); setDetailBusy(true);
     (async () => {
       try {
-        const result = await fetchStudentYearEndStudents({ schoolId: detailSchool, courseId: filters.courseId, decision, page: String(page), limit: "50" },
-          { signal: abort.signal, expectedYear: report.academicYear._id });
+        const result = await fetchStudentYearEndStudents({ acYear: report.academicYear._id, schoolId: detailSchool, courseId: filters.courseId, decision, page: String(page), limit: "50" },
+          { signal: abort.signal, expectedYear: report.academicYear._id, expectedActiveYear: report.activeAcademicYear?._id });
         if (abort.signal.aborted || request !== detailRequest.current) return;
         if (!result?.success || result?.academicYear?._id !== report.academicYear._id) throw new Error("Academic year changed");
         if (!Array.isArray(result.entries) || !Array.isArray(result.courses) || !Number.isInteger(result.totalEntries))
@@ -110,16 +118,28 @@ export default function StudentYearEndReport() {
     setDetailSchool(schoolId); setDecision(nextDecision); setPage(1);
     setDetailRefresh((value) => value + 1);
   };
-  const updateFilter = (key, value) => setFilters((previous) => ({ ...previous, [key]: value }));
+  const changeFilters = (next) => {
+    reportRequest.current++; detailRequest.current++; exportRequest.current++;
+    exportAbort.current?.abort(); exporting.current = false; setExportBusy(false);
+    setReport(null); setDetails(null); setDetailSchool(""); setDetailError(""); setPage(1); setError("");
+    setFilters(next);
+  };
+  const updateFilter = (key, value) => changeFilters(key === "acYear" ? { ...initialFilters, acYear: value } : { ...filters, [key]: value });
+  const refreshReport = () => {
+    exportRequest.current++; exportAbort.current?.abort(); exporting.current = false; setExportBusy(false);
+    setRefresh((value) => value + 1);
+  };
   const exportReport = async (detailOnly = false) => {
-    if (!canExport || !report) return;
-    setExportBusy(true); setError("");
+    if (!canExport || !report || exporting.current) return;
+    const request = ++exportRequest.current, abort = new AbortController(); exportAbort.current = abort;
+    exporting.current = true; setExportBusy(true); setError("");
     try {
-      const exportFilters = detailOnly && detailSchool ? { schoolId: detailSchool, courseId: filters.courseId, decision } : filters;
-      await downloadStudentYearEndReport(exportFilters, report.academicYear._id);
-    }
-    catch (err) { setError(await studentYearEndError(err, "Unable to export the report.")); }
-    finally { setExportBusy(false); }
+      const exportFilters = { ...(detailOnly && detailSchool ? { schoolId: detailSchool, courseId: filters.courseId, decision } : filters), acYear: report.academicYear._id };
+      await downloadStudentYearEndReport(exportFilters, report.academicYear._id, { signal: abort.signal, expectedActiveYear: report.activeAcademicYear?._id });
+    } catch (err) {
+      const message = await studentYearEndError(err, "Unable to export the report.");
+      if (!abort.signal.aborted && request === exportRequest.current && mounted.current) setError(message);
+    } finally { if (request === exportRequest.current && mounted.current) { exporting.current = false; setExportBusy(false); } }
   };
   const statusBadge = (value) => <span className={`inline-block rounded-full px-2 py-1 text-xs font-semibold ${badgeStyle(value)}`}>{t(yearEndStatusText[value] || value)}</span>;
   const countButton = (value, schoolId, nextDecision = "") => <button type="button" className="font-semibold text-sky-800 underline disabled:text-slate-500 disabled:no-underline"
@@ -138,31 +158,36 @@ export default function StudentYearEndReport() {
     <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl bg-gradient-to-r from-sky-800 to-teal-700 p-5 text-white shadow">
       <div><div className="year-end-no-print"><ReportsBreadcrumbs categoryId="students" title="Student Promotion & Year-End Status" inverse /></div>
         <h1 className="mt-2 text-xl font-bold md:text-2xl">{t("Student Promotion & Year-End Status")}</h1>
-        <p className="mt-2 text-sm">{t("Current Academic Year")}: <strong>{report?.academicYear?.label || "-"}</strong>
+        <p className="mt-2 text-sm">{t("Selected Academic Year")}: <strong>{report?.academicYear?.label || "-"}</strong>
           {" | "}{t("Next Academic Year")}: <strong>{report?.nextAcademicYear?.label || "-"}</strong></p>
       </div>
       <div className="year-end-no-print flex flex-wrap gap-2">
-        <button type="button" className="rounded border border-white/50 px-3 py-2 text-sm disabled:opacity-50" disabled={busy} onClick={() => setRefresh((value) => value + 1)}>{t("Refresh Report")}</button>
+        <button type="button" className="rounded border border-white/50 px-3 py-2 text-sm disabled:opacity-50" disabled={busy} onClick={refreshReport}>{t("Refresh Report")}</button>
         {canExport && <><button type="button" className="rounded bg-white px-3 py-2 text-sm font-semibold text-sky-900 disabled:opacity-50" disabled={!report || busy || exportBusy} onClick={() => exportReport()}>{exportBusy ? t("Loading...") : t("Export Excel")}</button>
           <button type="button" className="rounded border border-white/50 px-3 py-2 text-sm disabled:opacity-50" disabled={!report || busy || detailBusy} onClick={() => window.print()}>{t("Print")}</button></>}
       </div>
     </div>
+    {report?.isHistorical && <p className="mt-3 rounded border border-sky-200 bg-sky-50 p-3 text-sm">{t("Historical report. The system Active academic year is unchanged.")} {t("Active Academic Year")}: <strong>{report.activeAcademicYear?.label}</strong></p>}
     <p className="mt-3 text-sm text-slate-600">{t("Read-only report. Academic-year changes and promotion actions are managed separately.")}</p>
     {error && <p role="alert" className="mt-3 rounded border border-rose-200 bg-rose-50 p-3 text-rose-800">{t(error)}</p>}
-    <div className="year-end-no-print mt-4 grid gap-3 rounded-xl border bg-white p-4 sm:grid-cols-2 lg:grid-cols-5">
+    <div className="year-end-no-print mt-4 grid gap-3 rounded-xl border bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
+      <label className="block text-sm"><span className="mb-1 block font-medium">{t("Academic Year")}</span><select aria-label="Academic Year" className="w-full rounded border border-slate-300 bg-white p-2" value={filters.acYear} disabled={!meta.academicYears?.length} onChange={(event) => updateFilter("acYear", event.target.value)}>
+        <option value="">{meta.academicYears?.find((year) => year.isActive)?.label || ""} {t("Current year (default)")}</option>
+        {(meta.academicYears || []).filter((year) => !year.isActive).map((year) => <option key={year._id} value={year._id}>{year.label}</option>)}
+      </select></label>
       {select("supervisorId", "Supervisor", (meta.supervisors || []).map((item) => ({ value: item._id, label: [item.code, item.name].filter(Boolean).join(" : ") })))}
-      {select("schoolId", "Niswan", (meta.schools || []).map((item) => ({ value: item._id, label: `${item.code} : ${item.name}` })))}
+      <label className="block text-sm"><span className="mb-1 block font-medium">{t("Niswan")}</span><SearchableNiswanSelect schools={meta.schools} aria-label={t("Niswan")} className="w-full rounded border border-slate-300 bg-white p-2" value={filters.schoolId} onChange={(event) => updateFilter("schoolId", event.target.value)}><option value="">{t("All")}</option>{(meta.schools || []).map((item) => <option key={item._id} value={item._id}>{`${item.code} : ${item.name}`}</option>)}</SearchableNiswanSelect></label>
       {select("courseId", "Course", (meta.courses || []).map((item) => ({ value: item._id, label: item.name })))}
       {select("status", "Status", statuses.map((status) => ({ value: status, label: t(yearEndStatusText[status]) })))}
-      <button type="button" className="self-end rounded border p-2 font-semibold" onClick={() => { setFilters({ ...initialFilters }); setRefresh((value) => value + 1); }}>{t("Reset Filters")}</button>
+      <button type="button" className="self-end rounded border p-2 font-semibold" onClick={() => changeFilters({ ...initialFilters })}>{t("Reset Filters")}</button>
     </div>
     {busy && <p role="status" className="p-6 text-center">{t("Loading...")}</p>}
     {report && <>
       <div className={`mt-4 rounded-xl border p-4 ${global.ready ? "border-emerald-300 bg-emerald-50" : "border-amber-300 bg-amber-50"}`}>
         <p className="text-xs font-bold uppercase tracking-wide">{t("All Niswans / All Courses")}</p>
-        <p className="mt-1 font-bold">{t(global.totalStudents === 0 ? "No Niswans with students found for this report." : global.ready ? "Year-end decisions are complete." : "Year-end decisions still need attention.")}</p>
+        <p className="mt-1 font-bold"><bdi>{report.academicYear.label}</bdi>: {t(global.totalStudents === 0 ? "No Niswans with students found for this report." : global.ready ? "Year-end decisions are complete." : "Year-end decisions still need attention.")}</p>
         <p className="mt-1 text-sm">{t("Filters do not change this overall readiness result.")}</p>
-        <p className="mt-2 text-sm">{t("Next-year admissions excluded")}: <strong>{numberText(global.nextYearAdmissionsExcluded)}</strong></p>
+        <p className="mt-2 text-sm">{t("Later-year admissions excluded")}: <strong>{numberText(global.laterYearAdmissionsExcluded ?? global.nextYearAdmissionsExcluded)}</strong></p>
         <p className="mt-2 text-sm">{t("Students excluded by status")}: <strong>{numberText(global.statusExcludedStudents)}</strong></p>
         <p className="mt-1 text-xs">{t("Verified year-end decisions are retained. Status exclusions are listed separately in Excel. A student with different course outcomes can appear in both counts.")}</p>
         {report.warnings.includes("NEXT_YEAR_MISSING") && <p className="mt-2 text-sm">{t("The next academic year is not configured.")}</p>}

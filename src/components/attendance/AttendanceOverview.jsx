@@ -1,3 +1,4 @@
+import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import React, { useEffect, useState } from "react";
 import { attendanceGet } from "../../api/attendanceApi";
 import { useLanguage } from "../../i18n/LanguageContext";
@@ -101,7 +102,7 @@ const AttendanceOverview = ({
           {access.isSuperAdmin && needsSchool ? (
             <div className="md:col-span-2">
               <FieldLabel>{tr("Select Niswan")}</FieldLabel>
-              <SelectInput value={selectedSchoolId} onChange={(e) => setSelectedSchoolId(e.target.value)}>
+              <SearchableNiswanSelect schools={meta.schools} value={selectedSchoolId} onChange={(e) => setSelectedSchoolId(e.target.value)}>
                 <option value="">{tr("Select Niswan")}</option>
                 {meta.schools
                                     .map((school) => (
@@ -109,7 +110,7 @@ const AttendanceOverview = ({
                       {school.code} : {school.nameEnglish}
                     </option>
                   ))}
-              </SelectInput>
+              </SearchableNiswanSelect>
             </div>
           ) : null}
 

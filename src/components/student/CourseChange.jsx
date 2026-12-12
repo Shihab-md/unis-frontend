@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+import { translateInvoiceBilling } from "../../i18n/invoiceBillingText";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { FaRegTimesCircle } from "react-icons/fa";
 import { useAuth } from "../../context/AuthContext";
@@ -11,6 +12,7 @@ const blank = { academicId: "", slot: 1, courseId: "", instituteId: "", year: ""
 const style = "block w-full rounded border border-slate-300 bg-white p-2 text-sm disabled:bg-slate-100";
 export default function StudentCourseChange() {
   const { id } = useParams(), { user, can } = useAuth(), { tr, direction, language } = useLanguage();
+  const bt = (text) => translateInvoiceBilling(text, language, tr);
   const allowed = ["superadmin", "hquser"].includes(String(user?.role || "").toLowerCase()) && can(PERMISSIONS.STUDENT_COURSE_CHANGE);
   const [options, setOptions] = useState(null), [form, setForm] = useState(blank), [preview, setPreview] = useState(null);
   const [needsRefresh, setNeedsRefresh] = useState(false);
@@ -55,16 +57,17 @@ export default function StudentCourseChange() {
   };
   const review = (event) => {
     event.preventDefault();
-    execute(async () => { const result=await studentCourseRequest("POST",id,"/preview",{...form,requestKey:requestKey.current});if(alive.current)setPreview(result.data); });
+    execute(async () => { const result=await studentCourseRequest("POST",id,"/preview",{...form,requestKey:requestKey.current});if(alive.current){ if(result.data?.quote?.billingPolicy!=="COURSE_DELTA_V1") {setError("BILL_STALE");return;} setPreview(result.data); } });
   };
   const save = () => execute(async () => {
     const result = await studentCourseRequest("POST",id,"",{confirmationToken:preview.confirmationToken,acknowledgeFeeDifference:preview.quote.differencePaise!==0});
     if (!alive.current) return;
-    setPreview(null); setNeedsRefresh(true); setMessage("Course updated. No invoice was created.");
+    const savedMessage = result.data.invoice ? `${bt("Course updated. Additional invoice created.")} ${result.data.invoice.invoiceNo} (${money(result.data.invoice.amountPaise)})` : bt("Course updated. No additional invoice was needed.");
+    setPreview(null); setNeedsRefresh(true); setMessage(savedMessage);
     // Refresh after a known committed update; no POST is automatically retried.
     try {
       const refreshed=await studentCourseRequest("GET",id);
-      if(alive.current){setOptions(refreshed.data);setSlot(refreshed.data,form.academicId,form.slot);setNeedsRefresh(false);setMessage("Course updated. No invoice was created.");}
+      if(alive.current){setOptions(refreshed.data);setSlot(refreshed.data,form.academicId,form.slot);setNeedsRefresh(false);setMessage(savedMessage);}
     } catch { if(alive.current)setError("SC_REFRESH"); }
     return result;
   });
@@ -81,7 +84,7 @@ export default function StudentCourseChange() {
     </div>
     <p className="text-sm text-slate-600">{tr("Review the old and new fees before saving. Existing invoices and payments are retained.")}</p>
     {loading&&<p role="status">{tr("Loading...")}</p>}
-    {error&&<p role="alert" className="rounded border bg-red-50 p-3 text-red-800">{tr(error)}</p>}
+    {error&&<p role="alert" className="rounded border bg-red-50 p-3 text-red-800">{bt(error)}</p>}
     {message&&<p role="status" className="text-green-700">{tr(message)}</p>}
     {options&&<>
       <p><bdi>{options.student.name}</bdi> · <bdi>{options.student.rollNumber}</bdi> · <bdi>{options.student.school.code} - {options.student.school.nameEnglish}</bdi></p>
@@ -105,10 +108,11 @@ export default function StudentCourseChange() {
         <p><bdi>{preview.quote.oldSlot.courseCode||"—"} {preview.quote.oldSlot.courseName}</bdi> → <bdi>{preview.quote.newSlot.courseCode||"—"} {preview.quote.newSlot.courseName}</bdi></p>
         <dl className="grid grid-cols-3 gap-3">{[["Old Net Fee",preview.quote.oldSlot.netPaise],["New Net Fee",preview.quote.newSlot.netPaise],["Fee Difference",preview.quote.differencePaise]].map(([label,value])=><div key={label}><dt>{tr(label)}</dt><dd className="font-bold">{money(value)}</dd></div>)}</dl>
         {preview.quote.differencePaise!==0&&<p role="alert" className="font-semibold text-amber-900">{tr("The fee is different. Proceed only after reviewing the difference. SuperAdmin and HQUser will be notified.")}</p>}
-        <p>{tr("No invoice will be created. Existing invoices, payments and balances will remain unchanged.")}</p>
+        <p>{bt(preview.quote.invoiceAmountPaise > 0 ? "An additional invoice will be created for the fee difference only." : "No additional invoice or automatic refund will be created.")}</p>
+        <p className="font-semibold">{bt("Additional Invoice")}: {money(preview.quote.invoiceAmountPaise)}</p>
         <div className="flex gap-3"><button type="button" disabled={busy} className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50" onClick={save}>{tr("Proceed and Update")}</button><button type="button" disabled={busy} className="rounded border px-4 py-2" onClick={()=>setPreview(null)}>{tr("Cancel")}</button></div>
       </div>}
-      <section className="rounded border bg-white p-4"><h3 className="font-semibold">{tr("Course Change History")}</h3>{options.history.length===0?<p>{tr("No course changes recorded.")}</p>:options.history.map((change)=><div className="border-b py-3" key={change._id}><bdi>{change.acYear}</bdi> · {tr("Course Slot")} {change.slot} · <bdi>{change.oldSlot.courseCode||"—"}</bdi> → <bdi>{change.newSlot.courseCode||"—"}</bdi><p>{money(change.oldSlot.netPaise)} → {money(change.newSlot.netPaise)} · {tr("Fee Difference")}: {money(change.differencePaise)}</p><p><bdi>{change.actorName}</bdi> · <bdi>{new Date(change.createdAt).toLocaleString()}</bdi></p>{change.reason&&<p dir="auto">{change.reason}</p>}</div>)}</section>
+      <section className="rounded border bg-white p-4"><h3 className="font-semibold">{tr("Course Change History")}</h3>{options.history.length===0?<p>{tr("No course changes recorded.")}</p>:options.history.map((change)=><div className="border-b py-3" key={change._id}><bdi>{change.acYear}</bdi> · {tr("Course Slot")} {change.slot} · <bdi>{change.oldSlot.courseCode||"—"}</bdi> → <bdi>{change.newSlot.courseCode||"—"}</bdi><p>{money(change.oldSlot.netPaise)} → {money(change.newSlot.netPaise)} · {tr("Fee Difference")}: {money(change.differencePaise)}</p><p><bdi>{change.actorName}</bdi> · <bdi>{new Date(change.createdAt).toLocaleString()}</bdi></p>{change.invoiceNo&&<p>{bt("Additional Invoice")}: <bdi>{change.invoiceNo}</bdi> · {money(change.invoiceAmountPaise)}</p>}{change.reason&&<p dir="auto">{change.reason}</p>}</div>)}</section>
     </>}
   </div>;
 }

@@ -1,3 +1,4 @@
+import { formatNiswanLabel } from "../../utils/niswanLabel";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   fetchPendingBatches,
@@ -164,7 +165,7 @@ export default function BatchApprovals() {
       const rowBatchNo = String(b?.batchNo || "").toLowerCase();
       const rowAcademicYear = String(b?.acYear?.acYear || b?.acYear || "").toLowerCase();
       const rowNiswan = String(
-        `${b?.schoolId?.nameEnglish || ""} ${b?.schoolId?.districtStateId?.district || ""} ${b?.schoolId?.districtStateId?.state || ""}`
+        formatNiswanLabel(b?.schoolId)
       ).toLowerCase();
       const rowMode = String(b?.mode || "").toLowerCase();
       const rowPaidDate = b?.paidDate
@@ -307,7 +308,7 @@ export default function BatchApprovals() {
               <div className="mb-2">
                 <b>Niswan :</b>{" "}
                 {batchInfo?.schoolId
-                  ? `${batchInfo.schoolId.nameEnglish || "-"}, ${batchInfo.schoolId?.districtStateId?.district || "-"}, ${batchInfo.schoolId?.districtStateId?.state || "-"}`
+                  ? formatNiswanLabel(batchInfo.schoolId, "-")
                   : "-"}
               </div>
 

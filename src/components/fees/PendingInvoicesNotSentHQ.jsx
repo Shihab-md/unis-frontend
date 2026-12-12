@@ -1,3 +1,5 @@
+import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
+import { formatNiswanLabel } from "../../utils/niswanLabel";
 import React, { useEffect, useMemo, useState } from "react";
 import DataTable from "react-data-table-component";
 import { isHqAccountsRole } from "../../auth/roles";
@@ -176,6 +178,10 @@ export default function PendingInvoicesNotSentHQ() {
           _id: key,
           code: school?.code || "",
           nameEnglish: school?.nameEnglish || "-",
+          address: school?.address,
+          districtStateId: school?.districtStateId,
+          district: school?.district,
+          state: school?.state,
         });
       }
     }
@@ -204,8 +210,7 @@ export default function PendingInvoicesNotSentHQ() {
       const haystack = [
         row?.invoiceNo,
         row?.studentId?.userId?.name,
-        row?.schoolId?.nameEnglish,
-        row?.schoolId?.code,
+        formatNiswanLabel(row?.schoolId),
         row?.courseNamesText,
         row?.acYear?.acYear,
         row?.status,
@@ -269,7 +274,7 @@ export default function PendingInvoicesNotSentHQ() {
         name: "Details",
         selector: (row) => <div className="mt-2 mb-2">
           <p className="mb-1"><span className="text-blue-700 mr-2">Student:</span> {row?.studentId?.userId?.name || "-"}</p>
-          <p className="mb-1"><span className="text-blue-700 mr-2">Niswan:</span> {row?.schoolId?.nameEnglish || "-"}</p>
+          <p className="mb-1"><span className="text-blue-700 mr-2">Niswan:</span> {formatNiswanLabel(row?.schoolId, "-")}</p>
           <p><span className="text-blue-700 mr-2">Course:</span> {row?.courseNamesText || "-"}</p>
         </div>,
         sortable: true,
@@ -401,7 +406,7 @@ export default function PendingInvoicesNotSentHQ() {
 
         <div className="md:col-span-7">
           <label className="block text-xs font-semibold text-slate-700 mb-1">Niswan</label>
-          <select
+          <SearchableNiswanSelect schools={pendingSchoolOptions}
             className="w-full border p-2 text-sm rounded"
             value={schoolId}
             onChange={(e) => setSchoolId(e.target.value)}
@@ -409,10 +414,11 @@ export default function PendingInvoicesNotSentHQ() {
             <option value="ALL">All Pending Niswans</option>
             {pendingSchoolOptions.map((s) => (
               <option key={s._id} value={s._id}>
-                {(s.code ? `${s.code} : ` : "") + (s.nameEnglish || "-")}
+                {formatNiswanLabel(s, "-")}
               </option>
             ))}
-          </select>
+          </SearchableNiswanSelect>
+          {schoolId !== "ALL" && <p className="mt-1 whitespace-normal break-words text-xs text-slate-600">{formatNiswanLabel(pendingSchoolOptions.find((school) => String(school._id) === String(schoolId)))}</p>}
         </div>
 
         <div className="md:col-span-2 flex items-end">
@@ -503,7 +509,7 @@ export default function PendingInvoicesNotSentHQ() {
                     <div className="mt-3 grid grid-cols-1 gap-1 text-[12px] text-slate-700">
                       <div>
                         <span className="font-semibold text-slate-500">Niswan : </span>
-                        {row?.schoolId?.nameEnglish || "-"}
+                        {formatNiswanLabel(row?.schoolId, "-")}
                       </div>
 
                       <div>
