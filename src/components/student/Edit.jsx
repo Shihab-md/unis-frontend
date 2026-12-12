@@ -1489,10 +1489,12 @@ const Edit = () => {
                 <div className="hidden lg:block flex space-x-3 mb-5" />
 
                 <div className="hidden lg:block flex space-x-3 mb-5" />
+                {["superadmin", "hqadmin"].includes(user?.role) && (
                 <div className="col-span-full rounded border bg-blue-50 p-3 text-sm">
                   <p>{tr("Use Change Student Course to update course assignments and review any fee difference.")}</p>
                   {can(PERMISSIONS.STUDENT_COURSE_CHANGE) ? <Link className="text-blue-700 underline" to={`/dashboard/students/course-change/${id}`}>{tr("Change Student Course")}</Link> : null}
                 </div>
+                )}
                 {/* Academic Year */}
                 <div>
                   <label className="block mt-2 text-xs sm:text-sm font-medium text-slate-500">
