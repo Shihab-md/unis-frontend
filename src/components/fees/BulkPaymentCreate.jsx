@@ -1,3 +1,4 @@
+import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import { formatNiswanLabel } from "../../utils/niswanLabel";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { fetchDueInvoices, createPaymentBatch } from "../../api/feesApi.js";
@@ -391,7 +392,7 @@ export default function BulkPaymentCreate() {
       {isHqAccounts ? (
         <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 p-4">
           <label className="mb-1 block text-xs font-semibold text-slate-700">Niswan</label>
-          <select
+          <SearchableNiswanSelect schools={schools}
             className="w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"
             value={schoolId}
             onChange={(event) => {
@@ -410,7 +411,7 @@ export default function BulkPaymentCreate() {
                   {formatNiswanLabel(school, "Niswan")}
                 </option>
               ))}
-          </select>
+          </SearchableNiswanSelect>
           {schoolId && <p className="mt-1 whitespace-normal break-words text-xs text-slate-600">{formatNiswanLabel(schools.find((school) => String(school._id) === String(schoolId)))}</p>}
         </div>
       ) : null}

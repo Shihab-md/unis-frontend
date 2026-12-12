@@ -1,3 +1,4 @@
+import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import React, { useEffect, useMemo, useState } from "react";
 import { attendanceGet } from "../../api/attendanceApi";
 import { useLanguage } from "../../i18n/LanguageContext";
@@ -135,7 +136,7 @@ const AttendanceReportsTab = ({
           ((kind === "student") || (kind === "staff" && effectiveStaffScope === "NISWAN")) ? (
             <div className="lg:col-span-2">
               <FieldLabel>{tr("Select Niswan")}</FieldLabel>
-              <SelectInput value={selectedSchoolId} onChange={(e) => setSelectedSchoolId(e.target.value)}>
+              <SearchableNiswanSelect schools={meta.schools} value={selectedSchoolId} onChange={(e) => setSelectedSchoolId(e.target.value)}>
                 <option value="">{tr("Select Niswan")}</option>
                 {meta.schools
                                     .map((school) => (
@@ -143,7 +144,7 @@ const AttendanceReportsTab = ({
                       {school.code} : {school.nameEnglish}
                     </option>
                   ))}
-              </SelectInput>
+              </SearchableNiswanSelect>
             </div>
           ) : null}
 

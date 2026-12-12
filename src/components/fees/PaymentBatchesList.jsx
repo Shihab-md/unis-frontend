@@ -1,3 +1,4 @@
+import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import { formatNiswanLabel } from "../../utils/niswanLabel";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { showSwalAlert, LinkIcon, getPrcessing } from "../../utils/CommonHelper";
@@ -279,14 +280,14 @@ export default function PaymentBatchesList() {
         {isHQ ? (
           <div className="md:col-span-5">
             <label className="block text-xs font-semibold text-slate-700 mb-1">Niswan</label>
-            <select className="w-full border p-2 text-sm rounded" value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+            <SearchableNiswanSelect schools={availableSchools} className="w-full border p-2 text-sm rounded" value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
               <option value="ALL">All Niswans</option>
               {availableSchools.map((s) => (
                 <option key={s._id} value={s._id}>
                   {formatNiswanLabel(s, "-")}
                 </option>
               ))}
-            </select>
+            </SearchableNiswanSelect>
             {schoolId !== "ALL" && <p className="mt-1 whitespace-normal break-words text-xs text-slate-600">{formatNiswanLabel(availableSchools.find((school) => String(school._id) === String(schoolId)))}</p>}
           </div>
         ) : (

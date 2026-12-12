@@ -1,4 +1,4 @@
-import { SupportBackLink } from "../support/SupportServices";
+import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Swal from "sweetalert2";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -149,7 +149,7 @@ function SchoolFilter({ value, onChange, schools }) {
   return (
     <label className="grid gap-1 text-[11px] font-semibold text-slate-600 xl:col-span-4">
       <span>{tr("Niswan")}</span>
-      <select
+      <SearchableNiswanSelect schools={safeSchools}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className="rounded-md border border-slate-300 bg-white px-2 py-2 text-xs font-medium text-slate-700 focus:border-teal-500 focus:outline-none"
@@ -167,7 +167,7 @@ function SchoolFilter({ value, onChange, schools }) {
             </option>
           );
         })}
-      </select>
+      </SearchableNiswanSelect>
     </label>
   );
 }
@@ -825,7 +825,6 @@ export default function HelpDeskPage() {
   return (
     <>
       <div className="p-3 lg:p-5 bg-repeat mt-3" dir={direction} style={{ fontFamily }}>
-        <SupportBackLink />
         <div className="text-center">
           <h3 className="text-base lg:text-2xl font-bold px-5 py-0 text-gray-600">
             {title}

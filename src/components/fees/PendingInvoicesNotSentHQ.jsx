@@ -1,3 +1,4 @@
+import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import { formatNiswanLabel } from "../../utils/niswanLabel";
 import React, { useEffect, useMemo, useState } from "react";
 import DataTable from "react-data-table-component";
@@ -405,7 +406,7 @@ export default function PendingInvoicesNotSentHQ() {
 
         <div className="md:col-span-7">
           <label className="block text-xs font-semibold text-slate-700 mb-1">Niswan</label>
-          <select
+          <SearchableNiswanSelect schools={pendingSchoolOptions}
             className="w-full border p-2 text-sm rounded"
             value={schoolId}
             onChange={(e) => setSchoolId(e.target.value)}
@@ -416,7 +417,7 @@ export default function PendingInvoicesNotSentHQ() {
                 {formatNiswanLabel(s, "-")}
               </option>
             ))}
-          </select>
+          </SearchableNiswanSelect>
           {schoolId !== "ALL" && <p className="mt-1 whitespace-normal break-words text-xs text-slate-600">{formatNiswanLabel(pendingSchoolOptions.find((school) => String(school._id) === String(schoolId)))}</p>}
         </div>
 

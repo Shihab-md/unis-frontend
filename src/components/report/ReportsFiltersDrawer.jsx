@@ -1,3 +1,4 @@
+import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 /* eslint-disable react/prop-types */
 import { useEffect, useMemo, useState, useRef, useId } from "react";
 import { createPortal } from "react-dom";
@@ -151,7 +152,7 @@ export default function ReportsFiltersDrawer({ meta, value, onApply, loading, sh
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Field label={tr("Niswan")}>
-                    <select
+                    <SearchableNiswanSelect schools={schools}
                       className="w-full border rounded-lg p-2.5"
                       value={draft.schoolId || ""}
                       onChange={(e) => setDraft((d) => ({ ...d, schoolId: e.target.value }))}
@@ -162,7 +163,7 @@ export default function ReportsFiltersDrawer({ meta, value, onApply, loading, sh
                           {(s.code ? s.code + " - " : "") + (s.nameEnglish || "")}
                         </option>
                       ))}
-                    </select>
+                    </SearchableNiswanSelect>
                   </Field>
 
                   <Field label={tr("Niswan code")}>
