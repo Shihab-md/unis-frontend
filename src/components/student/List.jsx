@@ -11,7 +11,8 @@ import {
   checkAuth,
   LinkIcon,
   showSwalAlert,
-  getFilterGif
+  getFilterGif,
+  isHqAdminSession
 } from '../../utils/CommonHelper';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
@@ -64,7 +65,8 @@ const List = () => {
 
   const canAddStudent =
     can(PERMISSIONS.STUDENT_CREATE) &&
-    (userRole === "superadmin" || userRole === "hqadmin");
+    ["superadmin", "hqadmin", "admin"].includes(userRole) &&
+    !isHqAdminSession(userRole, user?.organizationType || localStorage.getItem("organizationType"));
 
   let schoolId;
   let schoolName;

@@ -31,12 +31,10 @@ export function checkAuth(screenName) {
   const allowed = hasStoredPermission(permission);
   if (allowed !== true) return "NO";
 
-  // Phase 4 introduced the explicit HQ Admin role. The legacy `admin` + HQ
-  // compatibility account is intentionally limited to the two approved HQ utilities
-  // below and must not regain global Student-create access through UI fallback logic.
-  if (screenName === "studentAdd" && isHqAdminSession(role)) {
-    return "NO";
-  }
+  // Niswan Admin admission follows the central Create Students permission.
+  // Preserve the existing restriction for legacy `admin` + HQ accounts;
+  // the server still enforces each Niswan Admin's own-school scope.
+  if (screenName === "studentAdd" && isHqAdminSession(role)) return "NO";
 
   // Legacy HQ Admin shares the normal Admin role, so these two HQ utilities still need
   // the independent HQ-session scope in addition to their permissions.
@@ -422,7 +420,7 @@ export function getButtonStyle(buttonType) {
 }
 
 export function removeLocalStorage() {
-  Object.keys(localStorage).filter(key => key.startsWith('popupFilter:')).forEach(key => localStorage.removeItem(key));
+  Object.keys(localStorage).filter(key=>key.startsWith('popupFilter:')).forEach(key=>localStorage.removeItem(key));
 
   localStorage.removeItem("schoolId");
   localStorage.removeItem("schoolName");
