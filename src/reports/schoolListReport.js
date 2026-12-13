@@ -115,6 +115,20 @@ export async function paginateSchoolReport(doc, report, {tr=x=>x,signal}={}) {
   return pages;
 }
 let captureFonts;
+async function withSchoolReportTextMetrics(render) {
+  // html2canvas 1.4.1 measures fonts in the application document, not the report
+  // iframe. Tailwind's img { display:block } moves its baseline probe onto a
+  // new line and shifts all captured text down. Override only that invisible
+  // one-pixel probe; visible application/report images are not affected. Its
+  // relative -2px also cancels the renderer's built-in +2 baseline adjustment,
+  // so glyphs line up with the native browser text rather than cell borders.
+  const metricsStyle=document.createElement('style');
+  metricsStyle.setAttribute('data-unis-school-report-metrics','');
+  metricsStyle.textContent='body > div[style*="visibility: hidden"] > img[width="1"][height="1"][src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"]{display:inline-block!important;position:relative!important;top:-2px!important}';
+  document.head.appendChild(metricsStyle);
+  try {return await render();}
+  finally {metricsStyle.remove();}
+}
 async function loadCaptureFonts() {
   // html2canvas creates its canvas and font-metric nodes in the application
   // document, even when capturing an iframe. Load the same faces there too.
@@ -152,6 +166,7 @@ async function schoolReportPdf(report,pages,{tr,signal,onProgress}) {
     await Promise.race([loadCaptureFonts(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('NR_FONTS')),25000);})]);
   } finally {clearTimeout(timer);}
   abort(signal);
+  return withSchoolReportTextMetrics(async()=>{
   const [{default:html2canvas},{jsPDF}]=await Promise.all([import('html2canvas'),import('jspdf')]);
   const pdf=new jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
   pdf.setProperties({title:tr('Niswan List'),author:'UNIS Academy',subject:report.supervisor?`${report.supervisor.code} - ${report.supervisor.name}`:tr(report.unassigned?'Unassigned Niswans':'All Supervisors')});
@@ -163,6 +178,7 @@ async function schoolReportPdf(report,pages,{tr,signal,onProgress}) {
     await new Promise(resolve=>setTimeout(resolve,0));
   }
   abort(signal);return pdf;
+  });
 }
 function saveReportBlob(blob,fileName) {
   const url=URL.createObjectURL(blob),link=document.createElement('a');
