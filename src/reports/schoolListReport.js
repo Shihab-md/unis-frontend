@@ -7,6 +7,7 @@ const locales = {en:'en-IN',ta:'ta-IN',ur:'ur-IN',ar:'ar',ml:'ml-IN',kn:'kn-IN',
 const text = value => `<div dir="auto">${esc(value === '' || value == null ? '—' : value)}</div>`;
 const courseItems = row => Array.isArray(row.studentCountsByCourse) ? row.studentCountsByCourse : [];
 const roleItems = row => Array.isArray(row.employeeCountsByRole) ? row.employeeCountsByRole : [];
+const MAX_REPORT_ROWS_PER_PAGE = 10;
 const locationText = row => [row.city,row.districtState]
   .flatMap(value => String(value ?? '').split(','))
   .map(value => value.trim())
@@ -14,7 +15,7 @@ const locationText = row => [row.city,row.districtState]
   .join(', ');
 const breakdownHtml = (items,total,type,tr) => `<table class="breakdown ${type==='Course'?'students':'employees'}" aria-label="${esc(tr(type==='Course'?'Students':'Employees'))}"><colgroup><col><col class="count-column"></colgroup><tbody><tr class="breakdown-total"><th scope="row">${esc(tr('Total'))}</th><td>${esc(total ?? 0)}</td></tr>${items.map(item=>`<tr class="mini-row"><th scope="row" dir="auto">${esc(type==='Course' ? item.courseName || '—' : tr(item.role || '—'))}</th><td dir="ltr">${esc(item.count ?? 0)}</td></tr>`).join('')}</tbody></table>`;
 export function reportRowHtml(row,index,tr,{continued=false}={}) {
-  const names=[...new Set([row.nameEnglish,row.nameNative,row.nameArabic].filter(Boolean))];
+  const names=[...new Set([row.nameEnglish,row.nameNative].filter(Boolean))];
   const details=`<div class="school-code" dir="auto">${esc(row.code || '—')}</div>${continued?`<div class="continuation">${esc(tr('Continued'))}</div>`:''}${names.map((name,i)=>`<div class="${i===0?'school-name':'native-name'}" dir="auto">${esc(name)}</div>`).join('')}<div class="badge ${row.active==='Active'?'active':'inactive'}">${esc(tr(row.active || '—'))}</div>`;
   const location=locationText(row);
   const placeHeading=location ? `<div class="place-name" dir="auto">${esc(location)}</div>` : '';
@@ -38,32 +39,32 @@ export function reportDocumentHtml(report, {language='en',tr=x=>x,fontBaseUrl=wi
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:#fff;color:#1e293b;font-family:ReportLatin,ReportIndic,ReportArabic,sans-serif;font-size:12px;line-height:1.5}
 @page{size:A4 portrait;margin:0}
-.report-page{position:relative;width:793px;height:1122px;padding:30px 30px 48px;background:#fff;break-after:page;page-break-after:always;overflow:hidden}
+.report-page{position:relative;width:793px;height:1122px;padding:24px 26px 42px;background:#fff;break-after:page;page-break-after:always;overflow:hidden}
 .report-page:last-child{break-after:auto;page-break-after:auto}
 .continuation-page .brand{font-size:17px}.continuation-page .title{font-size:14px}
-.banner{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:2px solid #164e63;padding-bottom:10px;margin-bottom:10px}
-.brand{font-size:20px;font-weight:700;color:#12304a}.title{font-size:17px;font-weight:700;color:#12304a;margin-top:2px}
-.meta{font-size:10px;color:#64748b}.filters{overflow-wrap:anywhere;margin-top:3px}.supervisor{font-size:12px;font-weight:700;color:#164e63;overflow-wrap:anywhere}
-.summary{display:flex;flex-wrap:wrap;gap:6px 24px;background:#f1f5f9;border:1px solid #dbe4ec;padding:8px 10px;margin:10px 0 12px;font-size:11px}.summary b{color:#12304a;font-size:14px}
+.banner{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:2px solid #164e63;padding-bottom:6px;margin-bottom:7px}
+.brand{font-size:18px;font-weight:700;color:#12304a}.title{font-size:15px;font-weight:700;color:#12304a;margin-top:1px}
+.meta{font-size:10px;color:#64748b}.filters{overflow-wrap:anywhere;margin-top:3px}.supervisor{font-size:10.5px;font-weight:700;color:#164e63;overflow-wrap:anywhere}
+.summary{display:flex;flex-wrap:wrap;gap:6px 24px;background:#f1f5f9;border:1px solid #dbe4ec;padding:5px 8px;margin:7px 0 8px;font-size:10px}.summary b{color:#12304a;font-size:12px}
 .report-table{width:100%;table-layout:fixed;border-collapse:collapse}
-.report-table>thead>tr>th{background:#173f59;color:#fff;font-size:10.5px;font-weight:700;text-align:start;vertical-align:middle;padding:8px 6px;overflow-wrap:anywhere}
-.report-table>tbody>tr>td{border:1px solid #dce5ec;padding:9px 6px;vertical-align:top;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.report-table>thead>tr>th{background:#173f59;color:#fff;font-size:10px;font-weight:700;text-align:start;vertical-align:middle;padding:6px 5px;overflow-wrap:anywhere}
+.report-table>tbody>tr>td{border:1px solid #dce5ec;padding:5px 5px;vertical-align:middle;font-size:10px;line-height:1.3;overflow-wrap:anywhere}
 .report-table>tbody>tr:nth-child(even)>td{background:#f8fafc}
 .report-table>tbody>tr>td.row-number{padding-inline:2px;text-align:center;vertical-align:middle;font-size:10px;color:#64748b}
 .report-table>tbody>tr>td.count-cell{vertical-align:middle}
-.school-code{font-size:10px;font-weight:700;color:#0e7490}.school-name{font-size:11.5px;font-weight:700;line-height:1.5;margin-top:3px}.native-name{font-size:11px;line-height:1.6;margin-top:3px}
-.badge{font-size:9px;font-weight:700;margin-top:5px}.active{color:#166534}.inactive{color:#9a3412}
-.place-name{font-size:10.5px;font-weight:700}.incharge-label{font-size:9px;color:#64748b;margin-top:8px;margin-bottom:2px}.contact{font-size:10px;color:#475569;margin-top:4px}
-.breakdown{width:100%;table-layout:fixed;border-collapse:collapse;font-size:10px;line-height:1.5;background:#fff}
+.school-code{font-size:9px;font-weight:700;color:#0e7490}.school-name{font-size:10.5px;font-weight:700;line-height:1.25;margin-top:2px}.native-name{font-size:10px;line-height:1.35;margin-top:2px}
+.badge{font-size:8px;font-weight:700;margin-top:3px}.active{color:#166534}.inactive{color:#9a3412}
+.place-name{font-size:10px;font-weight:700}.incharge-label{font-size:8px;color:#64748b;margin-top:4px;margin-bottom:1px}.contact{font-size:9px;color:#475569;margin-top:2px}
+.breakdown{width:100%;table-layout:fixed;border-collapse:collapse;font-size:10px;line-height:1.25;background:#fff}
 .breakdown .count-column{width:30%}
-.breakdown th,.breakdown td{border:1px solid #dce5ec;padding:5px 4px;vertical-align:middle;overflow-wrap:anywhere}
+.breakdown th,.breakdown td{border:1px solid #dce5ec;padding:3px 4px;vertical-align:middle;overflow-wrap:anywhere}
 .breakdown th{font-size:10px;text-align:start;font-weight:400;background:#fff;color:#334155}
 .breakdown td{text-align:center;font-size:10.5px;font-weight:700;background:#fff;color:#173f59}
 .breakdown .breakdown-total th,.breakdown .breakdown-total td{background:#edf5fa;color:#12304a;font-weight:700}
 .employees .breakdown-total th,.employees .breakdown-total td{background:#eff6f2;color:#166534}
-.breakdown .breakdown-total td{font-size:12px}
+.breakdown .breakdown-total td{font-size:11px}
 .continuation{font-size:9px;font-weight:700;color:#9a3412;margin-top:3px}
-.report-footer{position:absolute;bottom:20px;left:30px;right:30px;border-top:1px solid #cbd5e1;padding-top:7px;font-size:9px;color:#64748b;display:flex;justify-content:space-between}
+.report-footer{position:absolute;bottom:16px;left:26px;right:26px;border-top:1px solid #cbd5e1;padding-top:7px;font-size:9px;color:#64748b;display:flex;justify-content:space-between}
 .empty{padding:24px!important;text-align:center;color:#64748b}
 @media screen{.report-page{margin-bottom:12px}}
 @media print{html,body{width:793px}.report-page{margin:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -92,6 +93,9 @@ export async function paginateSchoolReport(doc, report, {tr=x=>x,signal}={}) {
     while(queue.length) {
       abort(signal);
       const fragment=queue.shift();let body=page.querySelector('.report-table > tbody');
+      // Keep short entries readable too. Measured height may require fewer rows;
+      // never shrink or clip a long entry just to reach the target count.
+      if(body.children.length>=MAX_REPORT_ROWS_PER_PAGE){nextPage();body=page.querySelector('.report-table > tbody');}
       body.insertAdjacentHTML('beforeend',reportRowHtml(fragment.row,index,tr,fragment));const element=body.lastElementChild;
       if(!fits()&&body.children.length>1){element.remove();nextPage();page.querySelector('.report-table > tbody').appendChild(element);}
       if(fits())continue;
