@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Swal from "sweetalert2";
 import { useNavigate } from "react-router-dom";
 import {
@@ -116,7 +116,9 @@ const QuestionPapersPage = () => {
   const [tracking, setTracking] = useState(null);
   const [trackingPaper, setTrackingPaper] = useState(null);
 
-  const managerScope = Boolean(options?.access?.canManage);
+  const managerScope = ["GLOBAL", "SUPERVISOR"].includes(options?.access?.scope);
+  const supervisorScope = options?.access?.scope === "SUPERVISOR";
+  const canCreateHere = canCreate && options?.access?.canCreate === true;
   const safeAcademicYears = Array.isArray(options.academicYears) ? options.academicYears : [];
   const safeCourses = useMemo(
     () => [...(Array.isArray(options.courses) ? options.courses : [])].sort((a, b) =>
@@ -127,7 +129,7 @@ const QuestionPapersPage = () => {
     ),
     [options.courses]
   );
-  const safeSchools = Array.isArray(options.schools) ? options.schools : [];
+  const safeSchools = useMemo(() => Array.isArray(options.schools) ? options.schools : [], [options.schools]);
   const safePapers = Array.isArray(papers) ? papers : [];
 
   const selectedFormCourse = useMemo(
@@ -138,8 +140,18 @@ const QuestionPapersPage = () => {
     () => Array.from({ length: Math.max(0, Number(selectedFormCourse?.years || 0)) }, (_, index) => index + 1),
     [selectedFormCourse]
   );
-  const formSubjects = Array.isArray(selectedFormCourse?.subjects) ? selectedFormCourse.subjects : [];
-  const lockedAfterDownload = Boolean(editingId && Number(editingPaper?.totalDownloads || 0) > 0);
+  const formSubjects = useMemo(
+    () => Array.isArray(selectedFormCourse?.subjects) ? selectedFormCourse.subjects : [],
+    [selectedFormCourse]
+  );
+  const lockedAfterDownload = Boolean(editingId && editingPaper?.access?.lockedAfterDownload);
+  const formSchools = useMemo(() => {
+    const schools = new Map(safeSchools.map((school) => [String(school._id), school]));
+    for (const school of editingPaper?.targetSchoolIds || []) {
+      if (school?._id && !schools.has(String(school._id))) schools.set(String(school._id), school);
+    }
+    return [...schools.values()];
+  }, [safeSchools, editingPaper]);
   const displayFormSubjects = useMemo(() => {
     const current = [...formSubjects];
     if (
@@ -167,9 +179,9 @@ const QuestionPapersPage = () => {
 
   const visibleSchools = useMemo(() => {
     const q = schoolSearch.trim().toLowerCase();
-    if (!q) return safeSchools;
-    return safeSchools.filter((school) => `${school.code || ""} ${school.nameEnglish || ""}`.toLowerCase().includes(q));
-  }, [safeSchools, schoolSearch]);
+    if (!q) return formSchools;
+    return formSchools.filter((school) => `${school.code || ""} ${school.nameEnglish || ""}`.toLowerCase().includes(q));
+  }, [formSchools, schoolSearch]);
 
   const loadOptions = useCallback(async () => {
     try {
@@ -183,11 +195,11 @@ const QuestionPapersPage = () => {
         access: data?.access || {},
       });
     } catch (error) {
-      showSwalAlert("Error!", error?.response?.data?.error || error.message || "Unable to load Question Paper options.", "error");
+      showSwalAlert(tr("Error!"), tr(error?.response?.data?.error || error.message || "Unable to load Question Paper options."), "error");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tr]);
 
   const loadPapers = useCallback(async () => {
     try {
@@ -195,11 +207,11 @@ const QuestionPapersPage = () => {
       const data = await fetchExamQuestions({ ...filters, limit: 100 });
       setPapers(data?.papers || []);
     } catch (error) {
-      showSwalAlert("Error!", error?.response?.data?.error || error.message || "Unable to load Question Papers.", "error");
+      showSwalAlert(tr("Error!"), tr(error?.response?.data?.error || error.message || "Unable to load Question Papers."), "error");
     } finally {
       setBusy(false);
     }
-  }, [filters]);
+  }, [filters, tr]);
 
   useEffect(() => {
     if (canView) loadOptions();
@@ -211,7 +223,7 @@ const QuestionPapersPage = () => {
   }, [canView, loading, loadPapers]);
 
   const resetForm = () => {
-    setForm(emptyForm);
+    setForm({ ...emptyForm, targetType: supervisorScope ? "SELECTED" : "ALL" });
     setPdfFile(null);
     setEditingId("");
     setEditingPaper(null);
@@ -219,15 +231,15 @@ const QuestionPapersPage = () => {
   };
 
   const openAdd = () => {
-    if (!canCreate) return;
+    if (!canCreateHere) return;
     resetForm();
     const activeYear = safeAcademicYears.find((item) => item.active === "Active") || safeAcademicYears[0];
-    setForm({ ...emptyForm, academicYearId: activeYear?._id || "" });
+    setForm({ ...emptyForm, targetType: supervisorScope ? "SELECTED" : "ALL", academicYearId: activeYear?._id || "" });
     setShowForm(true);
   };
 
   const openEdit = (paper) => {
-    if (!canEdit) return;
+    if (!canEdit || !paper.access?.canEdit) return;
     setEditingId(paper._id);
     setEditingPaper(paper);
     setPdfFile(null);
@@ -257,6 +269,7 @@ const QuestionPapersPage = () => {
       return;
     }
     if (field === "targetType") {
+      if (supervisorScope && value !== "SELECTED") return;
       setForm((prev) => ({ ...prev, targetType: value, targetSchoolIds: value === "ALL" ? [] : prev.targetSchoolIds }));
       return;
     }
@@ -313,7 +326,10 @@ const QuestionPapersPage = () => {
         if (key === "targetSchoolIds") data.append(key, JSON.stringify(value));
         else data.append(key, value ?? "");
       });
-      if (pdfFile) data.append("file", pdfFile);
+      if (pdfFile) {
+        data.append("originalFileName", pdfFile.name);
+        data.append("file", pdfFile);
+      }
 
       const response = editingId ? await updateExamQuestion(editingId, data) : await createExamQuestion(data);
       alert("Success!", response?.message || "Question Paper saved successfully.", "success");
@@ -328,13 +344,15 @@ const QuestionPapersPage = () => {
   };
 
   const removePaper = async (paper) => {
-    if (!canDelete) return;
+    if (!canDelete || !paper.access?.canDelete) return;
     const result = await Swal.fire({
-      title: "Delete Question Paper?",
+      title: tr("Delete Question Paper?"),
       text: `${paper.subjectCode} - ${paper.subjectName}`,
       icon: "warning",
       showCancelButton: true,
-      confirmButtonText: "Delete",
+      confirmButtonText: tr("Delete"),
+      cancelButtonText: tr("Cancel"),
+      didOpen: (popup) => popup.setAttribute("dir", direction),
       confirmButtonColor: "#dc2626",
     });
     if (!result.isConfirmed) return;
@@ -351,6 +369,7 @@ const QuestionPapersPage = () => {
   };
 
   const openFile = async (paper, preview = false) => {
+    if (!paper.access?.canDownload) return;
     try {
       setBusy(true);
       const response = await fetchExamQuestionFile(paper._id, preview ? "inline" : "download");
@@ -364,7 +383,7 @@ const QuestionPapersPage = () => {
   };
 
   const openTracking = async (paper) => {
-    if (!canTrackDownloads) return;
+    if (!canTrackDownloads || !paper.access?.canTrackDownloads) return;
     try {
       setBusy(true);
       const data = await fetchExamQuestionDownloads(paper._id);
@@ -383,7 +402,7 @@ const QuestionPapersPage = () => {
     return (
       <div className="px-2 py-3 md:px-4" dir={direction}>
         <div className="mx-auto max-w-xl rounded-md border border-rose-200 bg-rose-50 p-4 text-center text-sm text-rose-700">
-          You do not have permission to view Exam Question Papers.
+          {tr("You do not have permission to view Exam Question Papers.")}
         </div>
       </div>
     );
@@ -406,15 +425,17 @@ const QuestionPapersPage = () => {
           <p className="text-[11px] text-slate-500">Question Paper PDFs • Release times are in IST</p>
         </div>
         <div className="flex justify-end">
-          {canCreate ? (
+          {canCreateHere ? (
             <button type="button" onClick={openAdd} className="inline-flex items-center rounded-md bg-blue-600 px-3 py-2 text-xs font-bold text-white shadow hover:bg-blue-700">
-              <FaPlus className="mr-1" /> Add
+              <FaPlus className="mr-1" /> {tr("Add")}
             </button>
           ) : null}
         </div>
       </div>
 
-      {showForm && (editingId ? canEdit : canCreate) ? (
+      {options?.access?.noAssignedNiswans ? <div className="mb-4 rounded-md border border-blue-100 bg-blue-50 p-3 text-sm text-blue-800">{tr("No Niswans are assigned to you. Please contact HQ.")}</div> : null}
+
+      {showForm && (editingId ? canEdit && editingPaper?.access?.canEdit : canCreateHere) ? (
         <form onSubmit={savePaper} className="mb-4 rounded-lg border border-blue-100 bg-white p-3 shadow-lg">
           <div className="mb-3 flex items-center justify-between border-b pb-2">
             <div>
@@ -488,10 +509,11 @@ const QuestionPapersPage = () => {
           <div className="mt-3 rounded-md border border-slate-200 bg-slate-50 p-3">
             <div className="mb-2 flex flex-wrap items-center gap-5 text-xs">
               <span className="font-bold text-slate-700">Target Niswans</span>
-              <label className="inline-flex items-center gap-1"><input type="radio" disabled={lockedAfterDownload} checked={form.targetType === "ALL"} onChange={() => onFormChange("targetType", "ALL")} /> All Active Niswans</label>
-              <label className="inline-flex items-center gap-1"><input type="radio" disabled={lockedAfterDownload} checked={form.targetType === "SELECTED"} onChange={() => onFormChange("targetType", "SELECTED")} /> Selected Niswans</label>
+              {options?.access?.canTargetAll ? <label className="inline-flex items-center gap-1"><input type="radio" disabled={lockedAfterDownload} checked={form.targetType === "ALL"} onChange={() => onFormChange("targetType", "ALL")} /> {tr("All Active Niswans")}</label> : null}
+              <label className="inline-flex items-center gap-1"><input type="radio" disabled={lockedAfterDownload} checked={form.targetType === "SELECTED"} onChange={() => onFormChange("targetType", "SELECTED")} /> {tr(supervisorScope ? "Assigned Niswans" : "Selected Niswans")}</label>
             </div>
 
+            {supervisorScope ? <p className="mb-2 text-[11px] text-slate-500">{tr("Only your assigned active Niswans can be selected.")}</p> : null}
             {form.targetType === "SELECTED" ? (
               <>
                 <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -499,7 +521,7 @@ const QuestionPapersPage = () => {
                     <FaSearch className="absolute left-2 top-2.5 text-slate-400" />
                     <input value={schoolSearch} onChange={(e) => setSchoolSearch(e.target.value)} className="w-full rounded-md border py-2 pl-7 pr-2 text-xs" placeholder="Search Niswan code or name" />
                   </div>
-                  <button type="button" disabled={lockedAfterDownload} onClick={() => setForm((prev) => ({ ...prev, targetSchoolIds: safeSchools.map((s) => String(s._id)) }))} className="rounded-md border bg-white px-2 py-2 text-[11px] font-semibold text-blue-700 disabled:opacity-40">Select All</button>
+                  <button type="button" disabled={lockedAfterDownload} onClick={() => setForm((prev) => ({ ...prev, targetSchoolIds: safeSchools.map((s) => String(s._id)) }))} className="rounded-md border bg-white px-2 py-2 text-[11px] font-semibold text-blue-700 disabled:opacity-40">{tr(supervisorScope ? "Select all my assigned active Niswans" : "Select All")}</button>
                   <button type="button" disabled={lockedAfterDownload} onClick={() => setForm((prev) => ({ ...prev, targetSchoolIds: [] }))} className="rounded-md border bg-white px-2 py-2 text-[11px] font-semibold text-slate-600 disabled:opacity-40">Clear</button>
                   <span className="text-[11px] font-semibold text-slate-500">Selected: {form.targetSchoolIds.length}</span>
                 </div>
@@ -507,7 +529,7 @@ const QuestionPapersPage = () => {
                   {visibleSchools.map((school) => (
                     <label key={school._id} className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-[11px] hover:bg-blue-50">
                       <input type="checkbox" disabled={lockedAfterDownload} checked={form.targetSchoolIds.includes(String(school._id))} onChange={() => toggleSchool(school._id)} />
-                      <span><b>{school.code}</b> - {school.nameEnglish}</span>
+                      <span><b>{school.code}</b> - {school.nameEnglish}{school.active === "In-Active" ? ` (${tr("Inactive")})` : ""}</span>
                     </label>
                   ))}
                 </div>
@@ -567,7 +589,8 @@ const QuestionPapersPage = () => {
       ) : (
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           {safePapers.map((paper) => {
-            const downloadable = managerScope || paper.effectiveStatus === "Released";
+            const downloadable = paper.access?.canDownload === true;
+            const showTracking = canTrackDownloads && paper.access?.canTrackDownloads;
             return (
               <div key={paper._id} className="rounded-lg border border-slate-200 bg-white p-3 shadow-lg">
                 <div className="flex items-start justify-between gap-3">
@@ -587,30 +610,31 @@ const QuestionPapersPage = () => {
                 <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-[11px] md:grid-cols-4">
                   <div><div className="text-slate-400">Exam</div><div className="font-semibold text-slate-700">{paper.examDate} {paper.examStartTime} IST</div></div>
                   <div><div className="text-slate-400">Available</div><div className="font-semibold text-slate-700">{formatIst(paper.releaseDate, paper.releaseTime)}</div></div>
-                  <div><div className="text-slate-400">Target</div><div className="font-semibold text-slate-700">{paper.targetType === "ALL" ? "All Active Niswans" : `${paper.targetCount ?? (paper.targetSchoolIds || []).length} Niswans`}</div></div>
+                  <div><div className="text-slate-400">Target</div><div className="font-semibold text-slate-700">{supervisorScope ? `${paper.targetCount || 0} ${tr("Assigned Niswans")}` : paper.targetType === "ALL" ? tr("All Active Niswans") : `${paper.targetCount ?? (paper.targetSchoolIds || []).length} ${tr("Niswans")}`}</div></div>
                   <div><div className="text-slate-400">PDF</div><div className="truncate font-semibold text-slate-700" title={paper.originalFileName}>{paper.originalFileName}</div></div>
                 </div>
 
-                {!managerScope && paper.effectiveStatus === "Scheduled" ? (
+                {!paper.access?.canPreviewBeforeRelease && paper.effectiveStatus === "Scheduled" ? (
                   <div className="mt-3 flex items-center rounded-md border border-blue-100 bg-blue-50 px-3 py-2 text-[11px] font-semibold text-blue-700"><FaClock className="mr-2" /> Available from {formatIst(paper.releaseDate, paper.releaseTime)}</div>
                 ) : null}
-                {!managerScope && paper.effectiveStatus === "Closed" ? (
+                {!paper.access?.canPreviewBeforeRelease && paper.effectiveStatus === "Closed" ? (
                   <div className="mt-3 rounded-md border border-rose-100 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700">Question Paper download is closed.</div>
                 ) : null}
+                {paper.access?.readOnlyShared ? <div className="mt-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">{tr("Shared paper: HQ manages changes.")}</div> : null}
                 {paper.instructions ? <div className="mt-3 rounded-md bg-slate-50 px-3 py-2 text-[11px] text-slate-600"><b>Instructions:</b> {paper.instructions}</div> : null}
 
                 {managerScope ? (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-                    <div className="text-[11px] text-slate-500">
+                    {showTracking ? <div className="text-[11px] text-slate-500">
                       <b>{paper.downloadedSchoolCount || 0}</b> / <b>{paper.targetCount || 0}</b> Niswans downloaded
                       {Number(paper.totalDownloads || 0) > 0 ? ` • ${paper.totalDownloads} total download(s)` : ""}
-                    </div>
+                    </div> : <div />}
                     <div className="flex flex-wrap gap-1.5">
-                      <button type="button" onClick={() => openFile(paper, true)} className="inline-flex items-center rounded-md bg-slate-100 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"><FaEye className="mr-1" /> Preview</button>
-                      <button type="button" onClick={() => openFile(paper, false)} className="inline-flex items-center rounded-md bg-blue-50 px-2 py-1.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"><FaDownload className="mr-1" /> PDF</button>
-                      {canTrackDownloads ? <button type="button" onClick={() => openTracking(paper)} className="inline-flex items-center rounded-md bg-amber-50 px-2 py-1.5 text-[11px] font-semibold text-amber-700 hover:bg-amber-100"><FaHistory className="mr-1" /> Downloads</button> : null}
-                      {canEdit ? <button type="button" onClick={() => openEdit(paper)} className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"><FaEdit className="mr-1" /> Edit</button> : null}
-                      {canDelete && paper.publicationStatus === "Draft" && Number(paper.totalDownloads || 0) === 0 ? <button type="button" onClick={() => removePaper(paper)} className="inline-flex items-center rounded-md bg-rose-50 px-2 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"><FaTrash className="mr-1" /> Delete</button> : null}
+                      <button type="button" disabled={!downloadable} onClick={() => openFile(paper, true)} className="inline-flex items-center rounded-md bg-slate-100 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50"><FaEye className="mr-1" /> {tr("Preview")}</button>
+                      <button type="button" disabled={!downloadable} onClick={() => openFile(paper, false)} className="inline-flex items-center rounded-md bg-blue-50 px-2 py-1.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"><FaDownload className="mr-1" /> PDF</button>
+                      {showTracking ? <button type="button" onClick={() => openTracking(paper)} className="inline-flex items-center rounded-md bg-amber-50 px-2 py-1.5 text-[11px] font-semibold text-amber-700 hover:bg-amber-100"><FaHistory className="mr-1" /> {tr("Downloads")}</button> : null}
+                      {canEdit && paper.access?.canEdit ? <button type="button" onClick={() => openEdit(paper)} className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"><FaEdit className="mr-1" /> {tr("Edit")}</button> : null}
+                      {canDelete && paper.access?.canDelete ? <button type="button" onClick={() => removePaper(paper)} className="inline-flex items-center rounded-md bg-rose-50 px-2 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"><FaTrash className="mr-1" /> {tr("Delete")}</button> : null}
                     </div>
                   </div>
                 ) : (
@@ -634,6 +658,7 @@ const QuestionPapersPage = () => {
               </div>
               <button type="button" onClick={() => { setTracking(null); setTrackingPaper(null); }} className="rounded-full p-2 text-slate-500 hover:bg-slate-100"><FaTimes /></button>
             </div>
+            {supervisorScope ? <p className="mt-2 text-[11px] text-slate-500">{tr("Tracking shows only your assigned Niswans.")}</p> : null}
             <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
               <div className="rounded-md bg-slate-50 p-3 text-center"><div className="text-lg font-bold text-slate-700">{tracking.summary?.targetCount || 0}</div><div className="text-[10px] text-slate-500">Target Niswans</div></div>
               <div className="rounded-md bg-emerald-50 p-3 text-center"><div className="text-lg font-bold text-emerald-700">{tracking.summary?.downloadedSchoolCount || 0}</div><div className="text-[10px] text-emerald-600">Downloaded</div></div>
