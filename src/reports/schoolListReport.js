@@ -12,17 +12,14 @@ const locationText = row => [row.city,row.districtState]
   .map(value => value.trim())
   .filter(value => value && !/^[-–—]+$/.test(value))
   .join(', ');
-const breakdownHtml = (items,total,type,tr) => `<div class="breakdown ${type==='Course'?'students':'employees'}"><div class="breakdown-total">${esc(tr('Total'))}: <b>${esc(total ?? 0)}</b></div>${items.length?`<div class="mini-head"><span>${esc(tr(type))}</span><span>${esc(tr('Count'))}</span></div>${items.map(item=>`<div class="mini-row"><span dir="auto">${esc(type==='Course' ? item.courseName || '—' : tr(item.role || '—'))}</span><b dir="ltr">${esc(item.count ?? 0)}</b></div>`).join('')}`:''}</div>`;
-export function reportRowHtml(row,index,showSupervisor,tr,{continued=false}={}) {
+const breakdownHtml = (items,total,type,tr) => `<table class="breakdown ${type==='Course'?'students':'employees'}" aria-label="${esc(tr(type==='Course'?'Students':'Employees'))}"><colgroup><col><col class="count-column"></colgroup><tbody><tr class="breakdown-total"><th scope="row">${esc(tr('Total'))}</th><td>${esc(total ?? 0)}</td></tr>${items.map(item=>`<tr class="mini-row"><th scope="row" dir="auto">${esc(type==='Course' ? item.courseName || '—' : tr(item.role || '—'))}</th><td dir="ltr">${esc(item.count ?? 0)}</td></tr>`).join('')}</tbody></table>`;
+export function reportRowHtml(row,index,tr,{continued=false}={}) {
   const names=[...new Set([row.nameEnglish,row.nameNative,row.nameArabic].filter(Boolean))];
-  const supervisor=showSupervisor?`<div class="supervisor-details"><div class="supervisor-label">${esc(tr('Supervisor'))}</div><div class="supervisor-code" dir="auto">${esc(row.supervisorCode || '—')}</div>${text(row.supervisorName)}<div class="detail">${esc(tr('Contact'))}: <bdi>${esc(row.supervisorContact || '—')}</bdi></div></div>`:'';
-  const details=`<div class="school-code" dir="auto">${esc(row.code || '—')}</div>${continued?`<div class="continuation">${esc(tr('Continued'))}</div>`:''}${names.map((name,i)=>`<div class="${i===0?'school-name':'native-name'}" dir="auto">${esc(name)}</div>`).join('')}${supervisor}<div class="badge ${row.active==='Active'?'active':'inactive'}">${esc(tr(row.active || '—'))}</div>`;
+  const details=`<div class="school-code" dir="auto">${esc(row.code || '—')}</div>${continued?`<div class="continuation">${esc(tr('Continued'))}</div>`:''}${names.map((name,i)=>`<div class="${i===0?'school-name':'native-name'}" dir="auto">${esc(name)}</div>`).join('')}<div class="badge ${row.active==='Active'?'active':'inactive'}">${esc(tr(row.active || '—'))}</div>`;
   const location=locationText(row);
-  const placeHeading=showSupervisor
-    ? `<div class="place-name" dir="auto">${esc(row.city || '—')}</div><div class="detail" dir="auto">${esc(row.districtState || '')}</div>`
-    : location ? `<div class="place-name" dir="auto">${esc(location)}</div>` : '';
+  const placeHeading=location ? `<div class="place-name" dir="auto">${esc(location)}</div>` : '';
   const place=`${placeHeading}<div class="incharge-label">${esc(tr('In-charge'))}</div>${text(row.incharge1)}<div class="contact">${esc(tr('Contact'))}: <bdi>${esc(row.incharge1Number || '—')}</bdi></div>`;
-  return `<tr data-niswan-index="${index}"><td>${index+1}</td><td>${details}</td><td>${place}</td><td class="count-cell">${breakdownHtml(courseItems(row),row.studentCount,'Course',tr)}</td><td class="count-cell">${breakdownHtml(roleItems(row),row.employeeCount,'Role',tr)}</td></tr>`;
+  return `<tr data-niswan-index="${index}"><td class="row-number">${index+1}</td><td>${details}</td><td>${place}</td><td class="count-cell">${breakdownHtml(courseItems(row),row.studentCount,'Course',tr)}</td><td class="count-cell">${breakdownHtml(roleItems(row),row.employeeCount,'Role',tr)}</td></tr>`;
 }
 export function reportDocumentHtml(report, {language='en',tr=x=>x,fontBaseUrl=window.location.origin} = {}) {
   const rtl=['ar','ur'].includes(language);
@@ -38,18 +35,39 @@ export function reportDocumentHtml(report, {language='en',tr=x=>x,fontBaseUrl=wi
 @font-face{font-family:ReportLatin;src:url('${font('arialbd.ttf')}');font-weight:700;unicode-range:U+0000-024F,U+2000-206F,U+20A0-20CF}
 @font-face{font-family:ReportIndic;src:url('${font('Nirmalab.ttc')}');font-weight:400;unicode-range:U+0900-0DFF,U+200C-200D}
 @font-face{font-family:ReportArabic;src:url('${font('Amiri-Regular.ttf')}');font-weight:400;unicode-range:U+0600-08FF,U+FB50-FDFF,U+FE70-FEFF}
-*{box-sizing:border-box}html,body{margin:0;padding:0;background:white;color:#1e293b;font-family:ReportLatin,ReportIndic,ReportArabic,sans-serif;font-size:12px;line-height:1.6}
-@page{size:A4 portrait;margin:0}.report-page{position:relative;width:793px;height:1122px;padding:32px 38px 50px;background:#fff;break-after:page;page-break-after:always;overflow:hidden}.report-page:last-child{break-after:auto;page-break-after:auto}
-.banner{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #0e7490;padding-bottom:10px;margin-bottom:12px}.brand{font-size:23px;font-weight:700;letter-spacing:1px;color:#12304a}.title{font-size:20px;font-weight:700;color:#12304a}.meta{font-size:11px;color:#475569}.summary{display:flex;gap:22px;background:#edf5fa;border:1px solid #d9e7f0;padding:8px 12px;margin:10px 0 12px}.summary b{color:#12304a;font-size:15px}.filters{overflow-wrap:anywhere}.supervisor{font-weight:700;color:#164e63}
-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}th{font-size:11px;font-weight:700;background:#173f59;color:#fff;padding:8px 5px;text-align:start;overflow-wrap:anywhere;line-height:1.55}td{vertical-align:top;border-bottom:1px solid #dce5ec;padding:7px 6px;overflow-wrap:anywhere;line-height:1.6}tr:nth-child(even) td{background:#f2f6fa}.name{font-weight:700}td div+div{margin-top:2px}.contact{color:#475569;font-size:11px}.status{font-size:10px;font-weight:700}.active{color:#166534}.inactive{color:#9a3412}tr{break-inside:avoid}.report-footer{position:absolute;bottom:22px;left:38px;right:38px;border-top:1px solid #cbd5e1;padding-top:7px;font-size:10px;color:#64748b;display:flex;justify-content:space-between}.empty{padding:24px;text-align:center;color:#64748b}
-/* The same five-column portrait layout is used for download and print. */
-td.count-cell{vertical-align:middle}
-.mini-head,.mini-row{align-items:center}
-.report-page{padding:32px 32px 48px}.report-footer{left:32px;right:32px}.brand{font-size:22px}.meta{font-size:10px}.summary{flex-wrap:wrap;gap:6px 24px;padding:9px 12px}
-th{padding:9px 5px}td{padding:10px 6px;font-size:11.5px;line-height:1.45}.school-code{font-size:10px;color:#0e7490;font-weight:700;letter-spacing:.2px}.school-name{font-weight:700;font-size:12px;line-height:1.4}.native-name{font-size:11px}.detail{font-size:10px;color:#64748b;line-height:1.5}.badge{font-size:9px;font-weight:700;margin-top:4px!important}.contact{font-size:10px;margin-top:5px}.place-name{font-weight:700}.incharge-label{font-size:9px;color:#0e7490;margin-top:12px!important;margin-bottom:3px!important}.supervisor-details{border-top:1px solid #dce6ed;margin-top:7px!important;padding-top:5px;font-size:9.5px}.supervisor-label{font-size:8.5px;color:#64748b}.supervisor-code{font-size:10px;font-weight:700;color:#0e7490}.supervisor-details .detail{font-size:9.5px;line-height:1.4}.continuation{font-size:9px;font-weight:700;color:#9a3412}
-.breakdown{border:1px solid #dbe5ed;border-radius:4px;overflow:hidden;background:#fff;font-size:10px;line-height:1.45}.breakdown-total{padding:5px 7px;background:#edf5fb;color:#174d75;font-weight:700}.breakdown-total b{font-size:13px}.mini-head,.mini-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(24px,27%);gap:4px;padding:5px 6px}.mini-head{background:#f3f5f8;color:#64748b;font-size:8px;font-weight:700}.mini-row{border-top:1px solid #e7edf2;margin-top:0!important}.mini-row b,.mini-head span:last-child{text-align:end}.mini-row b{color:#174d75}.employees .breakdown-total{background:#eaf6f1;color:#166534}
-@media screen{.report-page{margin-bottom:12px}}@media print{html,body{width:793px}.report-page{margin:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-</style></head><body><section class="report-page"><header><div class="banner"><div><div class="brand">UNIS ACADEMY</div><div class="title">${esc(tr('Niswan List'))}</div></div><div class="meta">${esc(tr('Generated'))}<br><bdi>${esc(generated)} IST</bdi></div></div><div class="supervisor" dir="auto">${esc(supervisor)}</div><div class="meta filters" dir="auto">${esc(filterText)}</div><div class="summary"><span>${esc(tr('Total Niswans'))}: <b>${esc(report.totalNiswans)}</b></span><span>${esc(tr('Students'))}: <b>${esc(report.totalStudents)}</b></span><span>${esc(tr('Employees'))}: <b>${esc(report.totalStaff)}</b></span></div></header><table><colgroup>${widths.map(w=>`<col style="width:${w}%">`).join('')}</colgroup><thead><tr>${headings.map(h=>`<th>${esc(tr(h))}</th>`).join('')}</tr></thead><tbody></tbody></table><footer class="report-footer"><span>UNIS ACADEMY</span><span class="page-number"></span></footer></section></body></html>`;
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#fff;color:#1e293b;font-family:ReportLatin,ReportIndic,ReportArabic,sans-serif;font-size:12px;line-height:1.5}
+@page{size:A4 portrait;margin:0}
+.report-page{position:relative;width:793px;height:1122px;padding:30px 30px 48px;background:#fff;break-after:page;page-break-after:always;overflow:hidden}
+.report-page:last-child{break-after:auto;page-break-after:auto}
+.continuation-page .brand{font-size:17px}.continuation-page .title{font-size:14px}
+.banner{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:2px solid #164e63;padding-bottom:10px;margin-bottom:10px}
+.brand{font-size:20px;font-weight:700;color:#12304a}.title{font-size:17px;font-weight:700;color:#12304a;margin-top:2px}
+.meta{font-size:10px;color:#64748b}.filters{overflow-wrap:anywhere;margin-top:3px}.supervisor{font-size:12px;font-weight:700;color:#164e63;overflow-wrap:anywhere}
+.summary{display:flex;flex-wrap:wrap;gap:6px 24px;background:#f1f5f9;border:1px solid #dbe4ec;padding:8px 10px;margin:10px 0 12px;font-size:11px}.summary b{color:#12304a;font-size:14px}
+.report-table{width:100%;table-layout:fixed;border-collapse:collapse}
+.report-table>thead>tr>th{background:#173f59;color:#fff;font-size:10.5px;font-weight:700;text-align:start;vertical-align:middle;padding:8px 6px;overflow-wrap:anywhere}
+.report-table>tbody>tr>td{border:1px solid #dce5ec;padding:9px 6px;vertical-align:top;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.report-table>tbody>tr:nth-child(even)>td{background:#f8fafc}
+.report-table>tbody>tr>td.row-number{padding-inline:2px;text-align:center;vertical-align:middle;font-size:10px;color:#64748b}
+.report-table>tbody>tr>td.count-cell{vertical-align:middle}
+.school-code{font-size:10px;font-weight:700;color:#0e7490}.school-name{font-size:11.5px;font-weight:700;line-height:1.5;margin-top:3px}.native-name{font-size:11px;line-height:1.6;margin-top:3px}
+.badge{font-size:9px;font-weight:700;margin-top:5px}.active{color:#166534}.inactive{color:#9a3412}
+.place-name{font-size:10.5px;font-weight:700}.incharge-label{font-size:9px;color:#64748b;margin-top:8px;margin-bottom:2px}.contact{font-size:10px;color:#475569;margin-top:4px}
+.breakdown{width:100%;table-layout:fixed;border-collapse:collapse;font-size:10px;line-height:1.5;background:#fff}
+.breakdown .count-column{width:30%}
+.breakdown th,.breakdown td{border:1px solid #dce5ec;padding:5px 4px;vertical-align:middle;overflow-wrap:anywhere}
+.breakdown th{font-size:10px;text-align:start;font-weight:400;background:#fff;color:#334155}
+.breakdown td{text-align:center;font-size:10.5px;font-weight:700;background:#fff;color:#173f59}
+.breakdown .breakdown-total th,.breakdown .breakdown-total td{background:#edf5fa;color:#12304a;font-weight:700}
+.employees .breakdown-total th,.employees .breakdown-total td{background:#eff6f2;color:#166534}
+.breakdown .breakdown-total td{font-size:12px}
+.continuation{font-size:9px;font-weight:700;color:#9a3412;margin-top:3px}
+.report-footer{position:absolute;bottom:20px;left:30px;right:30px;border-top:1px solid #cbd5e1;padding-top:7px;font-size:9px;color:#64748b;display:flex;justify-content:space-between}
+.empty{padding:24px!important;text-align:center;color:#64748b}
+@media screen{.report-page{margin-bottom:12px}}
+@media print{html,body{width:793px}.report-page{margin:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style></head><body><section class="report-page"><header><div class="banner"><div><div class="brand">UNIS ACADEMY</div><div class="title">${esc(tr('Niswan List'))}</div></div><div class="meta">${esc(tr('Generated'))}<br><bdi>${esc(generated)} IST</bdi></div></div><div class="supervisor" dir="auto">${esc(supervisor)}</div><div class="meta filters" dir="auto">${esc(filterText)}</div><div class="summary"><span>${esc(tr('Total Niswans'))}: <b>${esc(report.totalNiswans)}</b></span><span>${esc(tr('Students'))}: <b>${esc(report.totalStudents)}</b></span><span>${esc(tr('Employees'))}: <b>${esc(report.totalStaff)}</b></span></div></header><table class="report-table"><colgroup>${widths.map(w=>`<col style="width:${w}%">`).join('')}</colgroup><thead><tr>${headings.map(h=>`<th>${esc(tr(h))}</th>`).join('')}</tr></thead><tbody></tbody></table><footer class="report-footer"><span>UNIS ACADEMY</span><span class="page-number"></span></footer></section></body></html>`;
 }
 export async function paginateSchoolReport(doc, report, {tr=x=>x,signal}={}) {
   abort(signal);
@@ -59,17 +77,23 @@ export async function paginateSchoolReport(doc, report, {tr=x=>x,signal}={}) {
   for(const [family,sample] of fonts) { const faces=await doc.fonts.load(`12px ${family}`,sample); if(!faces.length)throw Error('NR_FONTS'); }
   await doc.fonts.ready; abort(signal);
   const template=doc.querySelector('.report-page').cloneNode(true);let page=doc.querySelector('.report-page');
-  const nextPage=()=>{page=template.cloneNode(true);doc.body.appendChild(page);return page;};
-  const fits=()=>page.querySelector('table').getBoundingClientRect().bottom<=page.querySelector('footer').getBoundingClientRect().top-10;
-  if(!report.rows.length)page.querySelector('tbody').innerHTML=`<tr><td colspan="5" class="empty">${esc(tr('No matching Niswans to export.'))}</td></tr>`;
-  const showSupervisor=report.showSupervisorDetails ?? report.showSupervisorColumn;
+  const nextPage=()=>{
+    page=template.cloneNode(true);
+    // Supervisor identity, filters and overall totals belong to the first page
+    // of each report, not to every continued page or each Niswan row.
+    page.classList.add('continuation-page');
+    page.querySelectorAll('header .supervisor,header .filters,header .summary').forEach(node=>node.remove());
+    doc.body.appendChild(page);return page;
+  };
+  const fits=()=>page.querySelector('.report-table').getBoundingClientRect().bottom<=page.querySelector('footer').getBoundingClientRect().top-10;
+  if(!report.rows.length)page.querySelector('.report-table > tbody').innerHTML=`<tr><td colspan="5" class="empty">${esc(tr('No matching Niswans to export.'))}</td></tr>`;
   for(const [index,row] of report.rows.entries()) {
     const queue=[{row,continued:false}];
     while(queue.length) {
       abort(signal);
-      const fragment=queue.shift();let body=page.querySelector('tbody');
-      body.insertAdjacentHTML('beforeend',reportRowHtml(fragment.row,index,showSupervisor,tr,fragment));const element=body.lastElementChild;
-      if(!fits()&&body.children.length>1){element.remove();nextPage();page.querySelector('tbody').appendChild(element);}
+      const fragment=queue.shift();let body=page.querySelector('.report-table > tbody');
+      body.insertAdjacentHTML('beforeend',reportRowHtml(fragment.row,index,tr,fragment));const element=body.lastElementChild;
+      if(!fits()&&body.children.length>1){element.remove();nextPage();page.querySelector('.report-table > tbody').appendChild(element);}
       if(fits())continue;
       element.remove();
       // Split unusually long course/role lists without dropping an entry or
