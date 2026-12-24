@@ -1,3 +1,4 @@
+import { yearText } from "../i18n/enrollmentText";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import {
@@ -26,14 +27,13 @@ export const StudentCountTable = ({ row }) => {
     ? row.studentCountsByCourse
     : [];
 
-  const totalCount =
-    toNumber(row.studentCount) ||
-    courses.reduce((total, course) => total + toNumber(course.count), 0);
+  const { language } = useLanguage();
+  const totalCount = toNumber(row.studentCount);
 
   return (
     <div className="mt-3 md:mt-1 mb-1 rounded-md border border-pink-200 bg-white/75 p-1 shadow-md mr-5 ml-5 md:mr-0 md:ml-0">
       <div className="text-center text-[13px] font-semibold text-blue-600">
-        <UiText text="Students" />: {totalCount}
+        <UiText text="Students" /> {row.studentAcademicYear && <bdi>({row.studentAcademicYear})</bdi>}: {totalCount}
       </div>
 
       {courses.length > 0 ? (
@@ -41,7 +41,7 @@ export const StudentCountTable = ({ row }) => {
           <table className="w-full text-left text-[11px]">
             <thead className="bg-gray-100 text-pink-700">
               <tr>
-                <th className="px-2 py-1.5 font-semibold"><UiText text="Course" /></th>
+                <th className="px-2 py-1.5 font-semibold">{yearText(language).courses}</th>
                 <th className="w-16 px-2 py-1.5 text-center font-semibold">
                   <UiText text="Count" />
                 </th>

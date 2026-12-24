@@ -1,3 +1,4 @@
+import { yearText } from "../../i18n/enrollmentText";
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import Swal from "sweetalert2";
@@ -170,7 +171,7 @@ const getMakthabYearOptions = (courseName = "") => {
 };
 
 const Add = () => {
-  const { tr, direction, fontFamily } = useLanguage();
+  const { tr, direction, fontFamily, language } = useLanguage();
   useEffect(() => {
     handleRightClickAndFullScreen();
   }, []);
@@ -193,7 +194,7 @@ const Add = () => {
   const [fees5Val, setFees5Val] = useState("");
   const [fees6Val, setFees6Val] = useState("");
 
-  const [acYear, setAcYear] = useState(null);
+  const [acYear, setAcYear] = useState("");
   const [selectedSchoolId, setSelectedSchoolId] = useState(() => getStoredSchoolId());
 
   const [showIslamicStudies, setShowIslamicStudies] = useState(false);
@@ -233,9 +234,8 @@ const Add = () => {
     getSchoolsMap();
   }, []);
 
-  const activeAcademicYear = safeAcademicYears.find(
-    (item) => item.active === "Active"
-  );
+  const activeYears = safeAcademicYears.filter(item => item.active === "Active");
+  const activeAcademicYear = activeYears.length === 1 ? activeYears[0] : null;
 
   useEffect(() => {
     setAcYear(activeAcademicYear?._id || "");
@@ -453,7 +453,7 @@ const Add = () => {
 
     if (name === "courseId1") {
       const selectedCourse = getCourseById(safeCourses, value);
-      const nextFees1 = selectedCourse?.fees ?? "";
+      const nextFees1 = selectedCourse?.fees || "";
       setFees1Val(nextFees1);
       nextFormData.fees1 = nextFees1;
 
@@ -463,22 +463,22 @@ const Add = () => {
       }
     } else if (name === "courseId2") {
       const selectedCourse = getCourseById(safeCourses, value);
-      const nextFees2 = selectedCourse?.fees ?? "";
+      const nextFees2 = selectedCourse?.fees || "";
       setFees2Val(nextFees2);
       nextFormData.fees2 = nextFees2;
     } else if (name === "courseId3") {
       const selectedCourse = getCourseById(safeCourses, value);
-      const nextFees3 = selectedCourse?.fees ?? "";
+      const nextFees3 = selectedCourse?.fees || "";
       setFees3Val(nextFees3);
       nextFormData.fees3 = nextFees3;
     } else if (name === "courseId4") {
       const selectedCourse = getCourseById(safeCourses, value);
-      const nextFees4 = selectedCourse?.fees ?? "";
+      const nextFees4 = selectedCourse?.fees || "";
       setFees4Val(nextFees4);
       nextFormData.fees4 = nextFees4;
     } else if (name === "courseId5") {
       const selectedCourse = getCourseById(safeCourses, value);
-      const nextFees5 = selectedCourse?.fees ?? "";
+      const nextFees5 = selectedCourse?.fees || "";
       setFees5Val(nextFees5);
       nextFormData.fees5 = nextFees5;
     } else if (name === "hostelFees") {
@@ -562,6 +562,12 @@ const Add = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (processing) return;
+    if (!acYear || activeAcademicYear?._id !== acYear) {
+      const rows = await getAcademicYearsFromCache();
+      setAcademicYears(Array.isArray(rows) ? rows : []);
+      return showSwalAlert("Error!", yearText(language).configuration, "error");
+    }
     setProcessing(true);
 
     if (!selectedDOADate) {
@@ -640,16 +646,16 @@ const Add = () => {
         navigate("/dashboard/students");
       }
     } catch (error) {
-      setProcessing(false);
-      if (error.response && !error.response.data.success) {
-        showSwalAlert("Error!", error.response.data.error, "error");
+      if (error.response?.data?.code === "ACTIVE_YEAR_CHANGED") {
+        const rows = await getAcademicYearsFromCache();
+        setAcademicYears(Array.isArray(rows) ? rows : []);
+        showSwalAlert("Error!", yearText(language).changed, "warning");
+      } else {
+        showSwalAlert("Error!", error.response?.data?.error || error.message, "error");
       }
+      setProcessing(false);
     }
   };
-
-  if (processing) {
-    return getPrcessing();
-  }
 
   const preventMinus = (e) => {
     if (e.code === 'Minus') {
@@ -686,7 +692,9 @@ const Add = () => {
           </Link>
         </div>
 
+        {processing && getPrcessing()}
         <form onSubmit={handleSubmit} autoComplete="off">
+          <fieldset disabled={!!processing} className="min-w-0">
           <div className="py-2 px-3 lg:px-5 border mt-5 mb-3 items-center justify-center shadow-lg bg-white">
             <div className="grid grid-cols-1 md:grid-cols-1 gap-5">
 
@@ -1772,6 +1780,7 @@ const Add = () => {
           >
             <AutoText text={tr("Add Student") } variant="button" className="font-bold" />
           </button>
+          </fieldset>
         </form>
       </div>
     </>

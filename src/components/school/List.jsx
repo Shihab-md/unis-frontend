@@ -137,7 +137,7 @@ const List = () => {
           incharge1Number: sch.incharge1Number,
           supervisorId: sch.supervisorId?.supervisorId,
           supervisorName: sch.supervisorId?.userId?.name,
-          studentCount: sch.studentCount ? sch.studentCount : 0,
+          studentAcademicYear: sch.studentAcademicYear, studentCount: sch.studentCount ? sch.studentCount : 0,
           studentCountsByCourse: sch.studentCountsByCourse && sch.studentCountsByCourse?.length > 0 ? sch.studentCountsByCourse : [],
           employeeCount: sch.employeeCount ? sch.employeeCount : 0,
           employeeCountsByRole: sch.employeeCountsByRole && sch.employeeCountsByRole?.length > 0 ? sch.employeeCountsByRole : [],
@@ -177,7 +177,7 @@ const List = () => {
     const fetchSchools = async () => {
       setSchLoading(true)
 
-      const data = localStorage.getItem('schools');
+
       if (['supervisorId','districtStateId','schStatus'].some(popupFilterValue)) {
         console.log("111")
         getFilteredSchools();
@@ -192,40 +192,6 @@ const List = () => {
   const getSchools = async () => {
     const request=++requestRef.current;
 
-
-    const data = localStorage.getItem('schools');
-    //console.log("Existing Data - " + JSON.parse(data))
-    if (data && ['supervisorId','districtStateId','schStatus'].some(popupFilterValue)) {
-      let sno = 1;
-      const data1 = JSON.parse(data).schools.map((sch) => ({
-        _id: sch._id,
-        sno: sno++,
-        code: sch.code,
-        name: sch.nameEnglish,
-        nameArabic: sch.nameArabic,
-        nameNative: sch.nameNative,
-        address: sch.address,
-        city: sch.city,
-        landmark: sch.landmark,
-        districtState: sch.districtStateId ? sch.districtStateId?.district + ", " + sch.districtStateId?.state : "",
-        active: sch.active,
-        incharge1: sch.incharge1,
-        incharge1Number: sch.incharge1Number,
-        supervisorId: sch.supervisorId?.supervisorId,
-        supervisorName: sch.supervisorId?.userId?.name,
-        studentCount: sch.studentCount ? sch.studentCount : 0,
-        studentCountsByCourse: sch.studentCountsByCourse && sch.studentCountsByCourse?.length > 0 ? sch.studentCountsByCourse : [],
-        employeeCount: sch.employeeCount ? sch.employeeCount : 0,
-        employeeCountsByRole: sch.employeeCountsByRole && sch.employeeCountsByRole?.length > 0 ? sch.employeeCountsByRole : [],
-        action: (<SchoolButtons Id={sch._id} onSchoolDelete={onSchoolDelete} />),
-      }));
-      setSchools(data1);
-      setSchoolsLoaded(true);
-      setReportFilters(readReportFilters());
-      setFilteredSchools(data1);
-      console.log("Data from local storage")
-
-    } else {
 
       try {
         setFilteredSchools(null);
@@ -258,7 +224,7 @@ const List = () => {
             incharge1Number: sch.incharge1Number,
             supervisorId: sch.supervisorId?.supervisorId,
             supervisorName: sch.supervisorId?.userId?.name,
-            studentCount: sch.studentCount ? sch.studentCount : 0,
+            studentAcademicYear: sch.studentAcademicYear, studentCount: sch.studentCount ? sch.studentCount : 0,
             studentCountsByCourse: sch.studentCountsByCourse && sch.studentCountsByCourse?.length > 0 ? sch.studentCountsByCourse : [],
             employeeCount: sch.employeeCount ? sch.employeeCount : 0,
             employeeCountsByRole: sch.employeeCountsByRole && sch.employeeCountsByRole?.length > 0 ? sch.employeeCountsByRole : [],
@@ -279,7 +245,6 @@ const List = () => {
       } finally {
         if(request===requestRef.current){setSchLoading(false);setFiltering(false);}
       }
-    };
   }
 
   const handleFilter = event => { const q=event.target.value;setSearchText(q);savePopupFilters({q:POPUP_KEYS.q},{q}); };

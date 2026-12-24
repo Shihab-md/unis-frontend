@@ -1,4 +1,4 @@
-import { supportServicesText } from "../../i18n/supportServicesText";
+import { yearText } from "../../i18n/enrollmentText";
 import React, { useEffect, useState } from "react";
 import SummaryCard from "./SummaryCard";
 import CommonHeader from "./CommonHeader";
@@ -7,11 +7,11 @@ import { useAuth } from '../../context/AuthContext'
 import { PERMISSIONS } from "../../auth/permissions";
 import { isGlobalHqReadRole } from "../../auth/roles";
 import { useLanguage } from '../../i18n/LanguageContext'
-import { getBaseUrl, handleRightClickAndFullScreen, getSpinner, showSwalAlert, removeLocalStorage, isHqAdminSession } from '../../utils/CommonHelper'
+import { getBaseUrl, handleRightClickAndFullScreen, getSpinner, removeLocalStorage, isHqAdminSession } from '../../utils/CommonHelper'
 import {
   FaMosque, FaUserFriends, FaCoins, FaGraduationCap,
   FaUsers, FaHouseUser, FaClipboardList, FaTasks,
-  FaRupeeSign, FaMedal, FaFileContract, FaCogs, FaFileSignature, FaHeadset,
+  FaRupeeSign, FaMedal, FaFileContract, FaCogs, FaFileSignature, FaBookOpen, FaHeadset,
 } from "react-icons/fa";
 import axios from 'axios'
 import { useNavigate } from "react-router-dom";
@@ -26,6 +26,7 @@ const AdminSummary = () => {
   const [summary, setSummary] = useState(null)
   const navigate = useNavigate()
   const { user, can, canAny } = useAuth()
+  const [failed, setFailed] = useState(false);
   const { t, tr, direction, fontFamily, language } = useLanguage()
 
   const userRole = String(user?.role || "").toLowerCase();
@@ -38,6 +39,7 @@ const AdminSummary = () => {
   const canViewCertificates = can(PERMISSIONS.CERTIFICATE_VIEW);
   const canOpenAccounts = can(PERMISSIONS.ACCOUNTS_VIEW) || (["superadmin", "hqadmin", "accountant"].includes(userRole) && canAny([PERMISSIONS.PAYROLL_VIEW, PERMISSIONS.TA_REVIEW_VIEW]));
   const canViewReports = can(PERMISSIONS.REPORTS_VIEW);
+  const canViewHelpDesk = can(PERMISSIONS.HELP_DESK_VIEW);
   const isHqAdmin = isHqAdminSession(user?.role, user?.organizationType);
   const hasHqMasterUtilityPermission =
     can(PERMISSIONS.CERTIFICATE_BULK_IHS) || can(PERMISSIONS.TEMP_SCHOOL_MARKSHEET_CREATE);
@@ -79,25 +81,35 @@ const AdminSummary = () => {
       removeLocalStorage();
     }
 
+    let stopped = false;
+    let request;
     const fetchSummary = async () => {
+      if (document.hidden || request) return;
+      request = new AbortController();
       try {
-        const summary = await axios.get((await getBaseUrl()).toString() + 'dashboard/summary', {
-          headers: {
-            "Authorization": `Bearer ${localStorage.getItem('token')}`
-          }
-        })
+        const response = await axios.get((await getBaseUrl()).toString() + "dashboard/summary", {
+          headers: { Authorization: "Bearer " + localStorage.getItem("token") },
+          signal: request.signal, timeout: 20000,
+        });
+        if (!stopped) { setSummary(response.data); setFailed(false); }
+      } catch {
+        if (!stopped) setFailed(true);
+      } finally { request = null; }
+    };
+    fetchSummary();
+    const interval = setInterval(fetchSummary, 60000);
+    window.addEventListener("focus", fetchSummary);
+    document.addEventListener("visibilitychange", fetchSummary);
+    return () => {
+      stopped = true;
+      request?.abort();
+      clearInterval(interval);
+      window.removeEventListener("focus", fetchSummary);
+      document.removeEventListener("visibilitychange", fetchSummary);
+    };
+  }, [user._id, user.role]);
 
-        setSummary(summary.data)
-      } catch (error) {
-        if (error.response) {
-          showSwalAlert("Error!", error.response.data.error, "error");
-        }
-        console.log(error.messsage)
-      }
-    }
-    fetchSummary()
-  }, [])
-
+  if (failed && !summary) return <button type="button" onClick={() => window.location.reload()}>{yearText(language).retry}</button>;
   if (!summary) {
     return getSpinner();
   }
@@ -137,12 +149,14 @@ const AdminSummary = () => {
             />
           </Link> : null}
 
+        {failed && <div role="alert">{yearText(language).retry}</div>}
+        {summary.studentCountError && can(PERMISSIONS.STUDENT_VIEW) && <div role="alert">{yearText(language).configuration}</div>}
         {can(PERMISSIONS.STUDENT_VIEW) ?
-          <Link to="/dashboard/students"  >
+          <Link to="/dashboard/students" state={{ activeStudents: true }} >
             <SummaryCard
               icon={<FaUsers />}
-              text={t("dashboard.students")}
-              number={user.role === "guest" ? "*" : summary.totalStudents}
+              text={t("dashboard.students") + (summary.studentAcademicYear ? " (" + summary.studentAcademicYear.label + ")" : "")}
+              number={user.role === "guest" ? "*" : failed ? "—" : summary.totalStudents ?? "—"}
               color="bg-blue-500"
             />
           </Link> : null}
@@ -226,9 +240,25 @@ const AdminSummary = () => {
           />
         </Link>
 
-        <Link to="/dashboard/support-services">
-          <SummaryCard icon={<FaHeadset />} text={supportServicesText("Support & Services", language, tr)} number="*" color="bg-sky-700" />
+        <Link to="/dashboard/demo-tutorial" >
+          <SummaryCard
+            icon={<FaBookOpen />}
+            text={tr("Demo - Tutorial")}
+            number="*"
+            color="bg-sky-700"
+          />
         </Link>
+
+        {canViewHelpDesk ? (
+          <Link to="/dashboard/help-desk" >
+            <SummaryCard
+              icon={<FaHeadset />}
+              text={tr("Help Desk")}
+              number="*"
+              color="bg-indigo-600"
+            />
+          </Link>
+        ) : null}
 
       </div>
     </div>

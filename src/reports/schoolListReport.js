@@ -28,7 +28,7 @@ export function reportDocumentHtml(report, {language='en',tr=x=>x,fontBaseUrl=wi
   const widths=[4,30,26,23,17];
   const generated=new Intl.DateTimeFormat(locales[language]||'en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(new Date(report.generatedAt));
   const filter=report.filters||{};
-  const filterText=[filter.districtStateName?`${tr('District & State')}: ${filter.districtStateName}`:'',`${tr('Status')}: ${tr(filter.status||'All')}`,filter.search?`${tr('Search')}: ${filter.search}`:''].filter(Boolean).join(' · ');
+  const filterText=[report.studentAcademicYear ? tr('Academic Year') + ': ' + report.studentAcademicYear : '',filter.districtStateName?`${tr('District & State')}: ${filter.districtStateName}`:'',`${tr('Status')}: ${tr(filter.status||'All')}`,filter.search?`${tr('Search')}: ${filter.search}`:''].filter(Boolean).join(' · ');
   const supervisor=report.supervisor?`${tr('Supervisor')}: ${report.supervisor.code} · ${report.supervisor.name}${report.supervisor.contact?` · ${tr('Contact')}: ${report.supervisor.contact}`:''}`:tr(report.unassigned?'Unassigned Niswans':'All Supervisors');
   const font=name=>esc(new URL(name,fontBaseUrl.endsWith('/')?fontBaseUrl:fontBaseUrl+'/').href);
   return `<!doctype html><html lang="${esc(language)}" dir="${rtl?'rtl':'ltr'}"><head><meta charset="utf-8"><title>${esc(tr('Niswan List'))}</title><style>
