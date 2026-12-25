@@ -1,5 +1,6 @@
+import { supportServicesText } from "../../i18n/supportServicesText";
 import { yearText } from "../../i18n/enrollmentText";
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import SummaryCard from "./SummaryCard";
 import CommonHeader from "./CommonHeader";
 import { Link } from 'react-router-dom';
@@ -9,12 +10,11 @@ import { isGlobalHqReadRole } from "../../auth/roles";
 import { useLanguage } from '../../i18n/LanguageContext'
 import { getBaseUrl, handleRightClickAndFullScreen, getSpinner, removeLocalStorage, isHqAdminSession } from '../../utils/CommonHelper'
 import {
-  FaMosque, FaUserFriends, FaCoins, FaGraduationCap,
+  FaMosque, FaUserFriends, FaCoins,
   FaUsers, FaHouseUser, FaClipboardList, FaTasks,
-  FaRupeeSign, FaMedal, FaFileContract, FaCogs, FaFileSignature, FaBookOpen, FaHeadset,
+  FaRupeeSign, FaMedal, FaFileContract, FaCogs, FaFileSignature, FaHeadset,
 } from "react-icons/fa";
 import axios from 'axios'
-import { useNavigate } from "react-router-dom";
 
 const AdminSummary = () => {
 
@@ -24,7 +24,6 @@ const AdminSummary = () => {
   }, []);
 
   const [summary, setSummary] = useState(null)
-  const navigate = useNavigate()
   const { user, can, canAny } = useAuth()
   const [failed, setFailed] = useState(false);
   const { t, tr, direction, fontFamily, language } = useLanguage()
@@ -39,7 +38,6 @@ const AdminSummary = () => {
   const canViewCertificates = can(PERMISSIONS.CERTIFICATE_VIEW);
   const canOpenAccounts = can(PERMISSIONS.ACCOUNTS_VIEW) || (["superadmin", "hqadmin", "accountant"].includes(userRole) && canAny([PERMISSIONS.PAYROLL_VIEW, PERMISSIONS.TA_REVIEW_VIEW]));
   const canViewReports = can(PERMISSIONS.REPORTS_VIEW);
-  const canViewHelpDesk = can(PERMISSIONS.HELP_DESK_VIEW);
   const isHqAdmin = isHqAdminSession(user?.role, user?.organizationType);
   const hasHqMasterUtilityPermission =
     can(PERMISSIONS.CERTIFICATE_BULK_IHS) || can(PERMISSIONS.TEMP_SCHOOL_MARKSHEET_CREATE);
@@ -240,25 +238,9 @@ const AdminSummary = () => {
           />
         </Link>
 
-        <Link to="/dashboard/demo-tutorial" >
-          <SummaryCard
-            icon={<FaBookOpen />}
-            text={tr("Demo - Tutorial")}
-            number="*"
-            color="bg-sky-700"
-          />
+        <Link to="/dashboard/support-services">
+          <SummaryCard icon={<FaHeadset />} text={supportServicesText("Support & Services", language, tr)} number="*" color="bg-sky-700" />
         </Link>
-
-        {canViewHelpDesk ? (
-          <Link to="/dashboard/help-desk" >
-            <SummaryCard
-              icon={<FaHeadset />}
-              text={tr("Help Desk")}
-              number="*"
-              color="bg-indigo-600"
-            />
-          </Link>
-        ) : null}
 
       </div>
     </div>
