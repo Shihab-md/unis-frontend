@@ -8,7 +8,7 @@ const text = value => `<div dir="auto">${esc(value === '' || value == null ? '�
 const courseItems = row => Array.isArray(row.studentCountsByCourse) ? row.studentCountsByCourse : [];
 const roleItems = row => Array.isArray(row.employeeCountsByRole) ? row.employeeCountsByRole : [];
 const MAX_REPORT_ROWS_PER_PAGE = 10;
-const locationText = row => [row.city,row.districtState]
+const locationText = (...parts) => parts
   .flatMap(value => String(value ?? '').split(','))
   .map(value => value.trim())
   .filter(value => value && !/^[-–—]+$/.test(value))
@@ -17,15 +17,19 @@ const breakdownHtml = (items,total,type,tr) => `<table class="breakdown ${type==
 export function reportRowHtml(row,index,tr,{continued=false}={}) {
   const names=[...new Set([row.nameEnglish,row.nameNative].filter(Boolean))];
   const details=`<div class="school-code" dir="auto">${esc(row.code || '—')}</div>${continued?`<div class="continuation">${esc(tr('Continued'))}</div>`:''}${names.map((name,i)=>`<div class="${i===0?'school-name':'native-name'}" dir="auto">${esc(name)}</div>`).join('')}<div class="badge ${row.active==='Active'?'active':'inactive'}">${esc(tr(row.active || '—'))}</div>`;
-  const location=locationText(row);
-  const placeHeading=location ? `<div class="place-name" dir="auto">${esc(location)}</div>` : '';
+  const address=locationText(row.address);
+  const location=locationText(row.city,row.districtState);
+  const placeHeading=[
+    address ? `<div class="place-name" dir="auto">${esc(address)}</div>` : '',
+    location ? `<div class="${address?'place-locality':'place-name'}" dir="auto">${esc(location)}</div>` : '',
+  ].join('');
   const place=`${placeHeading}<div class="incharge-label">${esc(tr('In-charge'))}</div>${text(row.incharge1)}<div class="contact">${esc(tr('Contact'))}: <bdi>${esc(row.incharge1Number || '—')}</bdi></div>`;
   return `<tr data-niswan-index="${index}"><td class="row-number">${index+1}</td><td>${details}</td><td>${place}</td><td class="count-cell">${breakdownHtml(courseItems(row),row.studentCount,'Course',tr)}</td><td class="count-cell">${breakdownHtml(roleItems(row),row.employeeCount,'Role',tr)}</td></tr>`;
 }
 export function reportDocumentHtml(report, {language='en',tr=x=>x,fontBaseUrl=window.location.origin} = {}) {
   const rtl=['ar','ur'].includes(language);
-  const headings=['No.','Niswan Details','Place / In-charge','Students','Employees'];
-  const widths=[4,30,26,23,17];
+  const headings=['No.','Niswan Details','Address / In-charge','Students','Employees'];
+  const widths=[4,28,30,21,17];
   const generated=new Intl.DateTimeFormat(locales[language]||'en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(new Date(report.generatedAt));
   const filter=report.filters||{};
   const filterText=[report.studentAcademicYear ? tr('Academic Year') + ': ' + report.studentAcademicYear : '',filter.districtStateName?`${tr('District & State')}: ${filter.districtStateName}`:'',`${tr('Status')}: ${tr(filter.status||'All')}`,filter.search?`${tr('Search')}: ${filter.search}`:''].filter(Boolean).join(' · ');
@@ -54,7 +58,7 @@ html,body{margin:0;padding:0;background:#fff;color:#1e293b;font-family:ReportLat
 .report-table>tbody>tr>td.count-cell{vertical-align:middle}
 .school-code{font-size:9px;font-weight:700;color:#0e7490}.school-name{font-size:10.5px;font-weight:700;line-height:1.25;margin-top:2px}.native-name{font-size:10px;line-height:1.35;margin-top:2px}
 .badge{font-size:8px;font-weight:700;margin-top:3px}.active{color:#166534}.inactive{color:#9a3412}
-.place-name{font-size:10px;font-weight:700}.incharge-label{font-size:8px;color:#64748b;margin-top:4px;margin-bottom:1px}.contact{font-size:9px;color:#475569;margin-top:2px}
+.place-name{font-size:10px;font-weight:700}.place-locality{margin-top:1px}.incharge-label{font-size:8px;color:#64748b;margin-top:4px;margin-bottom:1px}.contact{font-size:9px;color:#475569;margin-top:2px}
 .breakdown{width:100%;table-layout:fixed;border-collapse:collapse;font-size:10px;line-height:1.25;background:#fff}
 .breakdown .count-column{width:30%}
 .breakdown th,.breakdown td{border:1px solid #dce5ec;padding:3px 4px;vertical-align:middle;overflow-wrap:anywhere}
