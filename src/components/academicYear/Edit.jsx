@@ -1,3 +1,6 @@
+import Swal from "sweetalert2";
+import { useLanguage } from "../../i18n/LanguageContext";
+import { yearText } from "../../i18n/enrollmentText";
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { useNavigate, useParams, Link } from "react-router-dom";
@@ -16,6 +19,8 @@ const Edit = () => {
     desc: "",
   });
 
+  const { language, tr } = useLanguage();
+  const text = yearText(language);
   const navigate = useNavigate();
   const { id } = useParams();
 
@@ -43,7 +48,7 @@ const Edit = () => {
             ...prev,
             acYear: academicYear.acYear,
             desc: academicYear.desc,
-            active: academicYear.active
+            active: academicYear.active, originalStatus: academicYear.active
           }));
         }
       } catch (error) {
@@ -66,9 +71,28 @@ const Edit = () => {
     e.preventDefault();
     setProcessing(true);
     try {
+      const body = { ...academicYear };
+      if (body.active === "Active" && body.originalStatus !== "Active") {
+        const { data } = await axios.get((await getBaseUrl()).toString() + "academicYear/" + id + "/activation-preview", {
+          headers: { Authorization: "Bearer " + localStorage.getItem("token") },
+        });
+        if (data.target !== body.acYear.trim()) {
+          setProcessing(false);
+          return showSwalAlert("Error!", text.review, "error");
+        }
+        const result = await Swal.fire({
+          icon: "warning", titleText: text.activate,
+          text: [(data.previous || "—") + " → " + data.target,
+            text.pending + ": " + (data.pending ?? "—"), text.warning].join("\n"),
+          showCancelButton: true, focusCancel: true,
+          confirmButtonText: tr("Confirm"), cancelButtonText: tr("Cancel"),
+        });
+        if (!result.isConfirmed) { setProcessing(false); return; }
+        body.confirmation = data.confirmation;
+      }
       const response = await axios.put(
         (await getBaseUrl()).toString() + `academicYear/${id}`,
-        academicYear,
+        body,
         {
           headers: {
             Authorization: `Bearer ${localStorage.getItem("token")}`,
@@ -82,9 +106,8 @@ const Edit = () => {
       }
     } catch (error) {
       setProcessing(false);
-      if (error.response && !error.response.data.success) {
-        showSwalAlert("Error!", error.response.data.error, "error");
-      }
+      showSwalAlert("Error!", error.response?.data?.code === "ACTIVE_YEAR_CHANGED"
+        ? text.review : error.response?.data?.error || text.retry, "error");
     }
   };
 

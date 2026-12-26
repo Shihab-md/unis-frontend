@@ -1,5 +1,8 @@
+import { useFilterLookups } from '../../utils/useFilterLookups';
+import renderLookupFilterButton from '../common/renderLookupFilterButton';
+import { yearText } from "../../i18n/enrollmentText";
 import React, { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { columns, StudentButtons, StudentCard, conditionalRowStyles } from '../../utils/StudentHelper'
 import DataTable from 'react-data-table-component'
 import axios from 'axios'
@@ -20,7 +23,7 @@ import Select from 'react-select';
 import { FaUndo } from 'react-icons/fa';
 import StudentFilterPopup from './StudentFilterPopup';
 import {
-  STUDENT_FILTER_KEYS, cleanStudentFilterValue, getStudentPopupFilters,
+  STUDENT_FILTER_KEYS, cleanStudentFilterValue, getStudentPopupFilters, readStudentFilters,
   getStudentResetFilters, saveStudentFilters,
 } from '../../utils/studentFilterUtils';
 import { useAuth } from '../../context/AuthContext'
@@ -28,8 +31,6 @@ import { PERMISSIONS } from '../../auth/permissions'
 import { isGlobalHqReadRole } from "../../auth/roles";
 import { AutoText, useLanguage } from '../../i18n/LanguageContext';
 import { getSchools, getSchoolsFromCache } from '../../utils/SchoolHelper';
-import { getCoursesFromCache } from '../../utils/CourseHelper';
-import { getInstitutesFromCache } from '../../utils/InstituteHelper';
 import { getAcademicYearsFromCache } from '../../utils/AcademicYearHelper';
 import 'animate.css';
 import * as XLSX from 'xlsx';
@@ -54,11 +55,9 @@ const List = () => {
   const [filtering, setFiltering] = useState(false);
   const [showFilter, setShowFilter] = useState(null);
   const [filteredStudent, setFilteredStudents] = useState(null);
-  const [courses, setCourses] = useState([]);
-  const [academicYears, setAcademicYears] = useState([]);
-  const [institutes, setInstitutes] = useState([]);
 
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, can } = useAuth();
 
   const userRole = String(user?.role || "").toLowerCase();
@@ -80,7 +79,7 @@ const List = () => {
 
   const [importingStudents, setImportingStudents] = useState(false);
   const importLockRef = useRef(false);
-  const filterOptionsPromiseRef = useRef(null);
+
 
   const ExpandedComponent = ({ data }) => {
     console.log("About : " + data.about)
@@ -259,34 +258,8 @@ const List = () => {
     });
   };
 
-  const loadFilterOptions = () => {
-    if (!filterOptionsPromiseRef.current) {
-      filterOptionsPromiseRef.current = Promise.all([
-        getCoursesFromCache(), getInstitutesFromCache(), getAcademicYearsFromCache(),
-      ]).then(([loadedCourses, loadedInstitutes, loadedAcademicYears]) => {
-        if (![loadedCourses, loadedInstitutes, loadedAcademicYears].every(Array.isArray)) {
-          throw new Error("Filter options could not be loaded");
-        }
-        const options = {
-          courses: Array.isArray(loadedCourses) ? loadedCourses : [],
-          institutes: Array.isArray(loadedInstitutes) ? loadedInstitutes : [],
-          academicYears: Array.isArray(loadedAcademicYears) ? loadedAcademicYears : [],
-        };
-        setCourses(options.courses);
-        setInstitutes(options.institutes);
-        setAcademicYears(options.academicYears);
-        return options;
-      }).catch((error) => {
-        filterOptionsPromiseRef.current = null;
-        throw error;
-      });
-    }
-    return filterOptionsPromiseRef.current;
-  };
-
-  useEffect(() => {
-    loadFilterOptions().catch(() => {});
-  }, []);
+  const lookups = useFilterLookups(user._id, ['courses','institutes','academicYears'], checkAuth('studentsList') !== 'NO');
+  const { courses = [], institutes = [], academicYears = [] } = lookups.rows;
 
   function NiswanSelect({ options, onChange, selectedValues }) {
     return (
@@ -305,21 +278,24 @@ const List = () => {
     setSelectedOptions(option);
   };
 
-  const openFilterPopup = async () => {
+  const openFilterPopup = () => lookups.open(async (options, isCurrent) => {
     try {
-      const options = await loadFilterOptions();
-      let draft = getStudentPopupFilters(options.academicYears, localStorage);
+      const years = options.academicYears || [];
+      const yearAvailable = years.filter(year => year.active === 'Active').length === 1;
+      let draft = yearAvailable ? getStudentPopupFilters(years, localStorage) : readStudentFilters(localStorage);
       const formRef = React.createRef();
       const { isConfirmed, value: values } = await MySwal.fire({
         background: "url(/bg_card.png)",
         html: <StudentFilterPopup
           ref={formRef}
-          {...options}
+          courses={options.courses}
+          institutes={options.institutes}
+          academicYears={yearAvailable ? years : null}
           tr={tr}
           direction={direction}
           fontFamily={fontFamily}
           initialValues={draft}
-          getResetValues={() => getStudentResetFilters(options.academicYears)}
+          getResetValues={() => getStudentResetFilters(years)}
           onChange={(next) => { draft = next; }}
         />,
         focusConfirm: false,
@@ -335,14 +311,17 @@ const List = () => {
         },
         preConfirm: () => draft,
       });
-      if (!isConfirmed || !values) return;
-      saveStudentFilters(values, localStorage);
+      if (!isCurrent() || !isConfirmed || !values) return;
+      // An active-year default should follow rollover; only explicit
+      // historical selections are pinned across visits.
+      const useDefault = yearAvailable && values.acYear === getStudentResetFilters(years).acYear;
+      saveStudentFilters(useDefault ? { ...values, acYear: "" } : values, localStorage);
       if (hasStudentFilterApplied()) await getFilteredStudents();
       else await getStudents();
     } catch (error) {
       showSwalAlert("Error!", error?.response?.data?.error || tr("Error!"), "error");
     }
-  };
+  });
 
   const getFilteredStudents = async () => {
     listAbort.current?.abort(); const controller = new AbortController(); listAbort.current = controller;
@@ -367,6 +346,10 @@ const List = () => {
       setListAcademicYear(response.data.academicYear || null);
     } catch (error) {
       if (!controller.signal.aborted && request === listRead.current && listMounted.current) {
+        if (error.response?.data?.code === "ACADEMIC_YEAR_NOT_FOUND" && getCleanStorageValue("acYear")) {
+          localStorage.removeItem("acYear");
+          return getFilteredStudents();
+        }
         showSwalAlert("Error!", error.response?.data?.error || tr("Unable to load students."), "error");
       }
     } finally { if (request === listRead.current && listMounted.current) setFiltering(false); }
@@ -393,7 +376,12 @@ const List = () => {
     let totalChunks = 0;
 
     try {
+      const years = await getAcademicYearsFromCache();
+      const active = years?.filter(y => y.active === "Active");
+      if (active?.length !== 1) throw new Error(yearText(language).configuration);
+      const importYear = active[0];
       const { value: file } = await Swal.fire({
+        text: tr("Academic Year") + ": " + importYear.acYear,
         title: `<h3 style='color:blue; font-size: 25px;'>${tr("Import Student Data")}</h3>`,
         input: "file",
         background: "url(/bg_card.png)",
@@ -468,7 +456,7 @@ const List = () => {
           });
         }
 
-        const response = await fetch(baseUrl + "student/import", {
+        const response = await fetch(baseUrl + "student/import?acYear=" + encodeURIComponent(importYear._id), {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${localStorage.getItem("token")}`,
@@ -482,6 +470,14 @@ const List = () => {
 
         const resData = await response.json().catch(() => ({}));
 
+        if (resData.code === "ACTIVE_YEAR_CHANGED") {
+          totalImported += Number(resData.importedCount || 0);
+          totalDuplicates += Number(resData.duplicateCount || 0);
+          totalInvalid += Number(resData.invalidCount || 0);
+          totalFailed += Number(resData.failedCount || 0);
+          combinedLogs.push(shiftResultRowNumbers(resData.finalResultData || "", startRow - 1));
+          throw new Error(yearText(language).changed + " " + tr("Imported") + ": " + totalImported);
+        }
         if (!response.ok || !resData?.success) {
           throw new Error(
             `Chunk ${i + 1}/${totalChunks} failed. ${resData?.error || resData?.message || "Unknown error"}`
@@ -562,7 +558,8 @@ const List = () => {
 
       await Swal.fire({
         title: tr("Error!"),
-        html: `<b>${tr("Chunk import stopped.")}</b><br/><br/>${error?.message || error}${combinedLogs.length > 0 ? `<br/><br/>${tr("Partial result file downloaded:")}<br/>${partialFileName}` : ""}`,
+        text: [tr("Chunk import stopped."), error?.message || error,
+          combinedLogs.length > 0 ? tr("Partial result file downloaded:") + " " + partialFileName : ""].join("\n"),
         icon: "error",
         showConfirmButton: true,
         background: "url(/bg_card.png)",
@@ -826,28 +823,11 @@ const List = () => {
       return;
     }
 
-    const fetchStudents = async () => {
-      console.log(
-        "Course Id : " + localStorage.getItem('courseId')
-        + ", Status : " + localStorage.getItem('status')
-        + ", AC Year : " + localStorage.getItem('acYear')
-        + ", maritalStatus : " + localStorage.getItem('maritalStatus')
-        + ", hosteller : " + localStorage.getItem('hosteller')
-        + ", year : " + localStorage.getItem('year')
-        + ", instituteId : " + localStorage.getItem('instituteId')
-        + ", courseStatus : " + localStorage.getItem('courseStatus')
-      );
-
-      if (hasStudentFilterApplied()) {
-        console.log("111");
-        getFilteredStudents();
-      } else {
-        console.log("222");
-        getStudents();
-      }
-    };
-
-    fetchStudents();
+    if (location.state?.activeStudents) {
+      saveStudentFilters({}, localStorage);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+    getStudents();
   }, []);
 
   const getStudents = async () => {
@@ -881,7 +861,7 @@ const List = () => {
               <Select
                 className='text-sm text-start'
                 //options={schools.filter((school) => school.active === 'Active')
-                options={schools.filter((school) => school.active === 'Active')
+                options={schools
                   .map(option => ({
                     value: option._id, label: option.code + " : " + option.nameEnglish
                   }))}
@@ -931,8 +911,8 @@ const List = () => {
 
   const handleResetFilters = async () => {
     try {
-      const options = await loadFilterOptions();
-      saveStudentFilters(getStudentResetFilters(options.academicYears), localStorage);
+      saveStudentFilters({}, localStorage);
+      void lookups.refresh();
       if (hasStudentFilterApplied()) await getFilteredStudents();
       else await getStudents();
     } catch (error) {
@@ -1012,9 +992,7 @@ const List = () => {
           </div>
         </div>
 
-        <div className="mr-1" onClick={openFilterPopup}>
-          {LinkIcon("#", "Filter")}
-        </div>
+        {renderLookupFilterButton({ tr, onClick: openFilterPopup, loading: lookups.loading, disabled: filtering, className: "mr-1" })}
 
         {canAddStudent ? (
           <div className="ml-1" onClick={() => navigate(`/dashboard/add-student`)}>

@@ -1,5 +1,7 @@
+import { useFilterLookups } from '../../utils/useFilterLookups';
+import renderLookupFilterButton from '../common/renderLookupFilterButton';
 import { openPreservedFilterPopup } from '../common/PreservedFilterPopup';
-import { readPopupFilters, savePopupFilters, loadPopupOptions, popupFilterValue } from '../../utils/popupFilterStorage';
+import { readPopupFilters, savePopupFilters, popupFilterValue } from '../../utils/popupFilterStorage';
 import React, { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { columns, SupervisorButtons, SupervisorCard, conditionalRowStyles } from '../../utils/SupervisorHelper'
@@ -9,7 +11,6 @@ import { useAuth } from '../../context/AuthContext'
 import { isGlobalHqReadRole } from "../../auth/roles";
 import { PERMISSIONS } from '../../auth/permissions'
 import axios from 'axios'
-import { getSchoolsFromCache } from '../../utils/SchoolHelper';
 import { AutoText, useLanguage } from '../../i18n/LanguageContext';
 
 const POPUP_KEYS = {'schoolId': 'supSchoolId', 'status': 'supStatus', 'jobType': 'supType', 'q': 'popupFilter:supervisor:search'};
@@ -30,32 +31,26 @@ const List = () => {
   const [supervisors, setSupervisors] = useState([])
   const [supLoading, setSupLoading] = useState(false)
   const [filteredSupervisor, setFilteredSupervisors] = useState(null)
-  const [schools, setSchools] = useState([])
   const [filtering, setFiltering] = useState(false)
 
   const requestRef=useRef(0);
 
-  useEffect(() => {
-    const getSchoolsMap = async (id) => {
-      const schools = await getSchoolsFromCache(id);
-      setSchools(Array.isArray(schools) ? schools : []);
-    };
-    getSchoolsMap();
-  }, []);
+  const lookups = useFilterLookups(user._id, ['schools'],
+    isGlobalHqReadRole(user.role) && checkAuth('supervisorsList') !== 'NO');
+  const { schools = [] } = lookups.rows;
 
-  const openFilterPopup = async () => {
+  const openFilterPopup = () => lookups.open(async ({ schools: availableSchools }, isCurrent) => {
     try {
-      const [availableSchools] = await loadPopupOptions(getSchoolsFromCache);
       const values = {...readPopupFilters(POPUP_KEYS),q:searchText};
       const choices=labels=>labels.map(label=>({value:label,label:tr(label)}));
       const next = await openPreservedFilterPopup({
         fields:[
-        {key:'schoolId',label:'Niswan',options:availableSchools.map(item=>({value:String(item._id),label:`${item.code} : ${item.nameEnglish}`}))},
+        {key:'schoolId',label:availableSchools ? 'Niswan' : tr('Niswan') + ' — ' + tr('Error!'),disabled:!availableSchools,options:(availableSchools || []).map(item=>({value:String(item._id),label:`${item.code} : ${item.nameEnglish}`}))},
         {key:'status',label:'Status',options:choices(['Active','In-Active'])},
         {key:'jobType',label:'Job Type',options:choices(['Full-Time','Part-Time'])},
         ],values,defaults:Object.fromEntries(Object.keys(POPUP_KEYS).map(key=>[key,''])),tr,direction,fontFamily,
       });
-      if(!next)return;
+      if(!isCurrent() || !next)return;
       savePopupFilters(POPUP_KEYS,next,'supervisors');
       setSearchText(next.q);
       if(Object.keys(POPUP_KEYS).some(key=>key!=='q' && next[key]))await getFilteredSupervisors();
@@ -63,7 +58,7 @@ const List = () => {
     } catch(error) {
       showSwalAlert('Error!',error?.response?.data?.error || tr('Error!'),'error');
     }
-  };
+  });
 
   const getFilteredSupervisors = async () => {
     const request=++requestRef.current;
@@ -303,7 +298,7 @@ const List = () => {
         </div>
 
         {isGlobalHqReadRole(user.role) ?
-          <div className="mr-3" onClick={openFilterPopup}>{LinkIcon("#", "Filter")}</div>
+          renderLookupFilterButton({ tr, onClick: openFilterPopup, loading: lookups.loading, disabled: filtering })
           : null}
 
         {can(PERMISSIONS.SUPERVISOR_CREATE) ?

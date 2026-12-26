@@ -1,5 +1,6 @@
 import { supportServicesText } from "../../i18n/supportServicesText";
-import React, { useEffect, useState } from "react";
+import { yearText } from "../../i18n/enrollmentText";
+import { useEffect, useState } from "react";
 import SummaryCard from "./SummaryCard";
 import CommonHeader from "./CommonHeader";
 import { Link } from 'react-router-dom';
@@ -7,14 +8,13 @@ import { useAuth } from '../../context/AuthContext'
 import { PERMISSIONS } from "../../auth/permissions";
 import { isGlobalHqReadRole } from "../../auth/roles";
 import { useLanguage } from '../../i18n/LanguageContext'
-import { getBaseUrl, handleRightClickAndFullScreen, getSpinner, showSwalAlert, removeLocalStorage, isHqAdminSession } from '../../utils/CommonHelper'
+import { getBaseUrl, handleRightClickAndFullScreen, getSpinner, removeLocalStorage, isHqAdminSession } from '../../utils/CommonHelper'
 import {
-  FaMosque, FaUserFriends, FaCoins, FaGraduationCap,
+  FaMosque, FaUserFriends, FaCoins,
   FaUsers, FaHouseUser, FaClipboardList, FaTasks,
   FaRupeeSign, FaMedal, FaFileContract, FaCogs, FaFileSignature, FaHeadset,
 } from "react-icons/fa";
 import axios from 'axios'
-import { useNavigate } from "react-router-dom";
 
 const AdminSummary = () => {
 
@@ -24,8 +24,8 @@ const AdminSummary = () => {
   }, []);
 
   const [summary, setSummary] = useState(null)
-  const navigate = useNavigate()
   const { user, can, canAny } = useAuth()
+  const [failed, setFailed] = useState(false);
   const { t, tr, direction, fontFamily, language } = useLanguage()
 
   const userRole = String(user?.role || "").toLowerCase();
@@ -79,25 +79,35 @@ const AdminSummary = () => {
       removeLocalStorage();
     }
 
+    let stopped = false;
+    let request;
     const fetchSummary = async () => {
+      if (document.hidden || request) return;
+      request = new AbortController();
       try {
-        const summary = await axios.get((await getBaseUrl()).toString() + 'dashboard/summary', {
-          headers: {
-            "Authorization": `Bearer ${localStorage.getItem('token')}`
-          }
-        })
+        const response = await axios.get((await getBaseUrl()).toString() + "dashboard/summary", {
+          headers: { Authorization: "Bearer " + localStorage.getItem("token") },
+          signal: request.signal, timeout: 20000,
+        });
+        if (!stopped) { setSummary(response.data); setFailed(false); }
+      } catch {
+        if (!stopped) setFailed(true);
+      } finally { request = null; }
+    };
+    fetchSummary();
+    const interval = setInterval(fetchSummary, 60000);
+    window.addEventListener("focus", fetchSummary);
+    document.addEventListener("visibilitychange", fetchSummary);
+    return () => {
+      stopped = true;
+      request?.abort();
+      clearInterval(interval);
+      window.removeEventListener("focus", fetchSummary);
+      document.removeEventListener("visibilitychange", fetchSummary);
+    };
+  }, [user._id, user.role]);
 
-        setSummary(summary.data)
-      } catch (error) {
-        if (error.response) {
-          showSwalAlert("Error!", error.response.data.error, "error");
-        }
-        console.log(error.messsage)
-      }
-    }
-    fetchSummary()
-  }, [])
-
+  if (failed && !summary) return <button type="button" onClick={() => window.location.reload()}>{yearText(language).retry}</button>;
   if (!summary) {
     return getSpinner();
   }
@@ -137,12 +147,14 @@ const AdminSummary = () => {
             />
           </Link> : null}
 
+        {failed && <div role="alert">{yearText(language).retry}</div>}
+        {summary.studentCountError && can(PERMISSIONS.STUDENT_VIEW) && <div role="alert">{yearText(language).configuration}</div>}
         {can(PERMISSIONS.STUDENT_VIEW) ?
-          <Link to="/dashboard/students"  >
+          <Link to="/dashboard/students" state={{ activeStudents: true }} >
             <SummaryCard
               icon={<FaUsers />}
-              text={t("dashboard.students")}
-              number={user.role === "guest" ? "*" : summary.totalStudents}
+              text={t("dashboard.students") + (summary.studentAcademicYear ? " (" + summary.studentAcademicYear.label + ")" : "")}
+              number={user.role === "guest" ? "*" : failed ? "—" : summary.totalStudents ?? "—"}
               color="bg-blue-500"
             />
           </Link> : null}
