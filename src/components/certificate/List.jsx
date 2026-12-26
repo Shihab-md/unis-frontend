@@ -1,16 +1,15 @@
+import { useFilterLookups } from '../../utils/useFilterLookups';
+import renderLookupFilterButton from '../common/renderLookupFilterButton';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { openPreservedFilterPopup } from '../common/PreservedFilterPopup';
-import { readPopupFilters, savePopupFilters, loadPopupOptions, popupFilterValue, fixedPopupSchoolId, hasFixedPopupSchool } from '../../utils/popupFilterStorage';
+import { readPopupFilters, savePopupFilters, popupFilterValue, fixedPopupSchoolId, hasFixedPopupSchool } from '../../utils/popupFilterStorage';
 import React, { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { columns, CertificateButtons, CertificateCard } from '../../utils/CertificateHelper'
 import { getBaseUrl, handleRightClickAndFullScreen, getSpinner, checkAuth, LinkIcon, showSwalAlert, getFilterGif } from '../../utils/CommonHelper';
 import DataTable from 'react-data-table-component'
 import axios from 'axios'
-import { getSchoolsFromCache } from '../../utils/SchoolHelper';
-import { getCoursesFromCache } from '../../utils/CourseHelper';
-import { getAcademicYearsFromCache } from '../../utils/AcademicYearHelper';
 
 const POPUP_KEYS = {'schoolId': 'certSchoolId', 'courseId': 'certCourseId', 'acYear': 'certACYearId', 'q': 'popupFilter:certificate:search'};
 
@@ -27,9 +26,6 @@ const List = () => {
   const [supLoading, setSupLoading] = useState(false)
   const [filteredCertificate, setFilteredCertificates] = useState(null)
   const [filtering, setFiltering] = useState(false)
-  const [schools, setSchools] = useState([]);
-  const [courses, setCourses] = useState([]);
-  const [academicYears, setAcademicYears] = useState([]);
 
   const [searchText, setSearchText] = useState(() => readPopupFilters(POPUP_KEYS).q);
   const [listDataLoaded, setListDataLoaded] = useState(false);
@@ -40,49 +36,33 @@ const List = () => {
 
   const requestRef=useRef(0);
 
-  useEffect(() => {
-    const getSchoolsMap = async (id) => {
-      const schools = await getSchoolsFromCache(id);
-      setSchools(Array.isArray(schools) ? schools : []);
-    };
-    getSchoolsMap();
-  }, []);
+  const fixedNiswan = hasFixedPopupSchool(user);
+  const lookups = useFilterLookups(user._id,
+    fixedNiswan ? ['courses','academicYears'] : ['schools','courses','academicYears'],
+    checkAuth('certificatesList') !== 'NO');
+  const { schools = [], courses = [], academicYears = [] } = lookups.rows;
 
-  useEffect(() => {
-    const getCoursesMap = async (id) => {
-      const courses = await getCoursesFromCache(id);
-      setCourses(Array.isArray(courses) ? courses : []);
-    };
-    getCoursesMap();
-  }, []);
-
-  useEffect(() => {
-    const getAcademicYearsMap = async (id) => {
-      const academicYears = await getAcademicYearsFromCache(id);
-      setAcademicYears(Array.isArray(academicYears) ? academicYears : []);
-    };
-    getAcademicYearsMap();
-  }, []);
-
-  const openFilterPopup = async () => {
+  const openFilterPopup = () => lookups.open(async (options, isCurrent) => {
     try {
-      const [availableSchools, availableCourses, availableYears] = await loadPopupOptions(getSchoolsFromCache, getCoursesFromCache, getAcademicYearsFromCache);
+      const availableSchools = options.schools || [];
+      const availableCourses = options.courses || [];
+      const availableYears = options.academicYears || [];
       const values = {...readPopupFilters(POPUP_KEYS),q:searchText};
       const fixedId = fixedPopupSchoolId(user);
-      const fixedNiswan = hasFixedPopupSchool(user);
       const schoolOptions = (fixedNiswan ? availableSchools.filter(item=>String(item._id)===fixedId) : availableSchools).map(item=>({value:String(item._id),label:`${item.code} : ${item.nameEnglish}`}));
       if(fixedId && !schoolOptions.length)schoolOptions.push({value:fixedId,label:localStorage.getItem('schoolName') || tr('Niswan')});
       if(fixedNiswan)values.schoolId=fixedId;
-      const activeYear=availableYears.find(year=>year.active==='Active');
-      if(!availableYears.some(year=>String(year._id)===values.acYear))values.acYear=activeYear?String(activeYear._id):'';
+      const activeYears = availableYears.filter(year => year.active === 'Active');
+      const activeYear = activeYears.length === 1 ? activeYears[0] : null;
+      if(activeYear && !availableYears.some(year=>String(year._id)===values.acYear))values.acYear=activeYear?String(activeYear._id):'';
       const next = await openPreservedFilterPopup({
         fields:[
-        {key:'schoolId',label:'Niswan',disabled:fixedNiswan,options:schoolOptions},
-        {key:'courseId',label:'Course',options:availableCourses.map(item=>({value:String(item._id),label:item.name}))},
-        {key:'acYear',label:'Academic Year',options:availableYears.map(item=>({value:String(item._id),label:item.acYear}))},
+        {key:'schoolId',label:fixedNiswan || options.schools ? 'Niswan' : tr('Niswan') + ' — ' + tr('Error!'),disabled:fixedNiswan || !options.schools,options:schoolOptions},
+        {key:'courseId',label:options.courses ? 'Course' : tr('Course') + ' — ' + tr('Error!'),disabled:!options.courses,options:availableCourses.map(item=>({value:String(item._id),label:item.name}))},
+        {key:'acYear',label:options.academicYears ? 'Academic Year' : tr('Academic Year') + ' — ' + tr('Error!'),disabled:!options.academicYears,options:availableYears.map(item=>({value:String(item._id),label:item.acYear}))},
         ],values,defaults:{schoolId:fixedNiswan?fixedId:'',courseId:'',acYear:activeYear?String(activeYear._id):'',q:''},tr,direction,fontFamily,
       });
-      if(!next)return;
+      if(!isCurrent() || !next)return;
       savePopupFilters(POPUP_KEYS,next,'certificates');
       setSearchText(next.q);
       if(Object.keys(POPUP_KEYS).some(key=>key!=='q' && next[key]))await getFilteredCertificates();
@@ -90,7 +70,7 @@ const List = () => {
     } catch(error) {
       showSwalAlert('Error!',error?.response?.data?.error || tr('Error!'),'error');
     }
-  };
+  });
 
   const getFilteredCertificates = async () => {
     const request=++requestRef.current;
@@ -297,7 +277,7 @@ const List = () => {
           </div>
         </div>
 
-        <div className="mr-3" onClick={openFilterPopup}>{LinkIcon("#", "Filter")}</div>
+        {renderLookupFilterButton({ tr, onClick: openFilterPopup, loading: lookups.loading, disabled: filtering })}
 
         {checkAuth("certificateAdd") !== "NO" ? LinkIcon("/dashboard/add-certificate", "Add") : null}
       </div>
@@ -311,7 +291,7 @@ const List = () => {
 
           <p>{localStorage.getItem('certSchoolId') != null && localStorage.getItem('certSchoolId') != 'null' ?
             <span className='text-blue-500'>Niswan: <span className='text-gray-500'>
-              {schools.filter(school => school._id === localStorage.getItem('certSchoolId')).map(school => school.code + " : " + school.nameEnglish) + ", "}
+              {fixedNiswan ? (localStorage.getItem('schoolName') || tr('Niswan')) : schools.filter(school => school._id === localStorage.getItem('certSchoolId')).map(school => school.code + " : " + school.nameEnglish) + ", "}
             </span></span> : null}</p>
 
           <p>{localStorage.getItem('certCourseId') != null && localStorage.getItem('certCourseId') != 'null' ?

@@ -1,11 +1,12 @@
+import { useFilterLookups } from '../../utils/useFilterLookups';
+import renderLookupFilterButton from '../common/renderLookupFilterButton';
 import { openPreservedFilterPopup } from '../common/PreservedFilterPopup';
-import { readPopupFilters, savePopupFilters, loadPopupOptions, popupFilterValue } from '../../utils/popupFilterStorage';
+import { readPopupFilters, savePopupFilters, popupFilterValue } from '../../utils/popupFilterStorage';
 import React, { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { columns, EmployeeButtons, EmployeeCard, conditionalRowStyles } from '../../utils/EmployeeHelper'
 import DataTable from 'react-data-table-component'
 import axios from 'axios'
-import { getSchoolsFromCache } from '../../utils/SchoolHelper';
 import Swal from 'sweetalert2';
 import {
   getBaseUrl, handleRightClickAndFullScreen, getSpinner, getPrcessing, checkAuth,
@@ -28,7 +29,6 @@ const List = () => {
     handleRightClickAndFullScreen();
   }, []);;
 
-  const [schools, setSchools] = useState([])
   const [employees, setEmployees] = useState([])
   const [supLoading, setSupLoading] = useState(false)
   const [filteredEmployee, setFilteredEmployees] = useState(null)
@@ -107,27 +107,22 @@ const List = () => {
     };
   };
 
-  useEffect(() => {
-    const getSchoolsMap = async (id) => {
-      const schools = await getSchoolsFromCache(id);
-      setSchools(Array.isArray(schools) ? schools : []);
-    };
-    getSchoolsMap();
-  }, []);
+  const lookups = useFilterLookups(user._id, ['schools'],
+    isGlobalHqReadRole(user.role) && checkAuth('employeesList') !== 'NO');
+  const { schools = [] } = lookups.rows;
 
-  const openFilterPopup = async () => {
+  const openFilterPopup = () => lookups.open(async ({ schools: availableSchools }, isCurrent) => {
     try {
-      const [availableSchools] = await loadPopupOptions(getSchoolsFromCache);
       const values = {...readPopupFilters(POPUP_KEYS),q:searchText};
       const choices=labels=>labels.map(label=>({value:label,label:tr(label)}));
       const next = await openPreservedFilterPopup({
         fields:[
-        {key:'schoolId',label:'Niswan',options:availableSchools.map(item=>({value:String(item._id),label:`${item.code} : ${item.nameEnglish}`}))},
+        {key:'schoolId',label:availableSchools ? 'Niswan' : tr('Niswan') + ' — ' + tr('Error!'),disabled:!availableSchools,options:(availableSchools || []).map(item=>({value:String(item._id),label:`${item.code} : ${item.nameEnglish}`}))},
         {key:'role',label:'Role',options:[['superadmin','SuperAdmin'],['hqadmin','HQ Admin'],['accountant','Accountant'],['hquser','HQ User'],['hqstaff','HQ Staff'],['admin','Admin'],['employee','Employee'],['teacher','Teacher'],['usthadh','Usthadh'],['warden','Warden'],['staff','Staff']].map(([role,label])=>({value:role,label:t(`roles.${role}`,label)}))},
         {key:'status',label:'Status',options:choices(['Active','In-Active'])},
         ],values,defaults:Object.fromEntries(Object.keys(POPUP_KEYS).map(key=>[key,''])),tr,direction,fontFamily,
       });
-      if(!next)return;
+      if(!isCurrent() || !next)return;
       savePopupFilters(POPUP_KEYS,next,'employees');
       setSearchText(next.q);
       if(Object.keys(POPUP_KEYS).some(key=>key!=='q' && next[key]))await getFilteredEmployees();
@@ -135,7 +130,7 @@ const List = () => {
     } catch(error) {
       showSwalAlert('Error!',error?.response?.data?.error || tr('Error!'),'error');
     }
-  };
+  });
 
     const getFilteredEmployees = async () => {
     const request=++requestRef.current;
@@ -415,7 +410,7 @@ const List = () => {
         </div>
 
         {isGlobalHqReadRole(user.role) ?
-          <div className="mr-3" onClick={openFilterPopup}>{LinkIcon("#", "Filter")}</div>
+          renderLookupFilterButton({ tr, onClick: openFilterPopup, loading: lookups.loading, disabled: filtering })
           : null}
 
         {can(PERMISSIONS.EMPLOYEE_CREATE) ?

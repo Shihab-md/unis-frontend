@@ -1,3 +1,5 @@
+import { useFilterLookups } from '../../utils/useFilterLookups';
+import renderLookupFilterButton from '../common/renderLookupFilterButton';
 import { yearText } from "../../i18n/enrollmentText";
 import React, { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -21,7 +23,7 @@ import Select from 'react-select';
 import { FaUndo } from 'react-icons/fa';
 import StudentFilterPopup from './StudentFilterPopup';
 import {
-  STUDENT_FILTER_KEYS, cleanStudentFilterValue, getStudentPopupFilters,
+  STUDENT_FILTER_KEYS, cleanStudentFilterValue, getStudentPopupFilters, readStudentFilters,
   getStudentResetFilters, saveStudentFilters,
 } from '../../utils/studentFilterUtils';
 import { useAuth } from '../../context/AuthContext'
@@ -29,8 +31,6 @@ import { PERMISSIONS } from '../../auth/permissions'
 import { isGlobalHqReadRole } from "../../auth/roles";
 import { AutoText, useLanguage } from '../../i18n/LanguageContext';
 import { getSchools, getSchoolsFromCache } from '../../utils/SchoolHelper';
-import { getCoursesFromCache } from '../../utils/CourseHelper';
-import { getInstitutesFromCache } from '../../utils/InstituteHelper';
 import { getAcademicYearsFromCache } from '../../utils/AcademicYearHelper';
 import 'animate.css';
 import * as XLSX from 'xlsx';
@@ -55,9 +55,6 @@ const List = () => {
   const [filtering, setFiltering] = useState(false);
   const [showFilter, setShowFilter] = useState(null);
   const [filteredStudent, setFilteredStudents] = useState(null);
-  const [courses, setCourses] = useState([]);
-  const [academicYears, setAcademicYears] = useState([]);
-  const [institutes, setInstitutes] = useState([]);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -82,7 +79,7 @@ const List = () => {
 
   const [importingStudents, setImportingStudents] = useState(false);
   const importLockRef = useRef(false);
-  const filterOptionsPromiseRef = useRef(null);
+
 
   const ExpandedComponent = ({ data }) => {
     console.log("About : " + data.about)
@@ -261,35 +258,8 @@ const List = () => {
     });
   };
 
-  const loadFilterOptions = (fresh = false) => {
-    if (fresh) filterOptionsPromiseRef.current = null;
-    if (!filterOptionsPromiseRef.current) {
-      filterOptionsPromiseRef.current = Promise.all([
-        getCoursesFromCache(), getInstitutesFromCache(), getAcademicYearsFromCache(),
-      ]).then(([loadedCourses, loadedInstitutes, loadedAcademicYears]) => {
-        if (![loadedCourses, loadedInstitutes, loadedAcademicYears].every(Array.isArray)) {
-          throw new Error("Filter options could not be loaded");
-        }
-        const options = {
-          courses: Array.isArray(loadedCourses) ? loadedCourses : [],
-          institutes: Array.isArray(loadedInstitutes) ? loadedInstitutes : [],
-          academicYears: Array.isArray(loadedAcademicYears) ? loadedAcademicYears : [],
-        };
-        setCourses(options.courses);
-        setInstitutes(options.institutes);
-        setAcademicYears(options.academicYears);
-        return options;
-      }).catch((error) => {
-        filterOptionsPromiseRef.current = null;
-        throw error;
-      });
-    }
-    return filterOptionsPromiseRef.current;
-  };
-
-  useEffect(() => {
-    loadFilterOptions().catch(() => {});
-  }, []);
+  const lookups = useFilterLookups(user._id, ['courses','institutes','academicYears'], checkAuth('studentsList') !== 'NO');
+  const { courses = [], institutes = [], academicYears = [] } = lookups.rows;
 
   function NiswanSelect({ options, onChange, selectedValues }) {
     return (
@@ -308,21 +278,24 @@ const List = () => {
     setSelectedOptions(option);
   };
 
-  const openFilterPopup = async () => {
+  const openFilterPopup = () => lookups.open(async (options, isCurrent) => {
     try {
-      const options = await loadFilterOptions(true);
-      let draft = getStudentPopupFilters(options.academicYears, localStorage);
+      const years = options.academicYears || [];
+      const yearAvailable = years.filter(year => year.active === 'Active').length === 1;
+      let draft = yearAvailable ? getStudentPopupFilters(years, localStorage) : readStudentFilters(localStorage);
       const formRef = React.createRef();
       const { isConfirmed, value: values } = await MySwal.fire({
         background: "url(/bg_card.png)",
         html: <StudentFilterPopup
           ref={formRef}
-          {...options}
+          courses={options.courses}
+          institutes={options.institutes}
+          academicYears={yearAvailable ? years : null}
           tr={tr}
           direction={direction}
           fontFamily={fontFamily}
           initialValues={draft}
-          getResetValues={() => getStudentResetFilters(options.academicYears)}
+          getResetValues={() => getStudentResetFilters(years)}
           onChange={(next) => { draft = next; }}
         />,
         focusConfirm: false,
@@ -338,17 +311,17 @@ const List = () => {
         },
         preConfirm: () => draft,
       });
-      if (!isConfirmed || !values) return;
+      if (!isCurrent() || !isConfirmed || !values) return;
       // An active-year default should follow rollover; only explicit
       // historical selections are pinned across visits.
-      const useDefault = values.acYear === getStudentResetFilters(options.academicYears).acYear;
+      const useDefault = yearAvailable && values.acYear === getStudentResetFilters(years).acYear;
       saveStudentFilters(useDefault ? { ...values, acYear: "" } : values, localStorage);
       if (hasStudentFilterApplied()) await getFilteredStudents();
       else await getStudents();
     } catch (error) {
       showSwalAlert("Error!", error?.response?.data?.error || tr("Error!"), "error");
     }
-  };
+  });
 
   const getFilteredStudents = async () => {
     listAbort.current?.abort(); const controller = new AbortController(); listAbort.current = controller;
@@ -939,7 +912,7 @@ const List = () => {
   const handleResetFilters = async () => {
     try {
       saveStudentFilters({}, localStorage);
-      void loadFilterOptions(true).catch(() => {});
+      void lookups.refresh();
       if (hasStudentFilterApplied()) await getFilteredStudents();
       else await getStudents();
     } catch (error) {
@@ -1019,9 +992,7 @@ const List = () => {
           </div>
         </div>
 
-        <div className="mr-1" onClick={openFilterPopup}>
-          {LinkIcon("#", "Filter")}
-        </div>
+        {renderLookupFilterButton({ tr, onClick: openFilterPopup, loading: lookups.loading, disabled: filtering, className: "mr-1" })}
 
         {canAddStudent ? (
           <div className="ml-1" onClick={() => navigate(`/dashboard/add-student`)}>
