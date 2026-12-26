@@ -1,7 +1,7 @@
 import { openPreservedFilterPopup } from '../common/PreservedFilterPopup';
-import { readPopupFilters, savePopupFilters, loadPopupOptions, popupFilterValue } from '../../utils/popupFilterStorage';
+import { readPopupFilters, savePopupFilters, popupFilterValue } from '../../utils/popupFilterStorage';
 import SchoolReportActions from './SchoolReportActions';
-import React, { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { columns, SchoolButtons, SchoolCard, conditionalRowStyles } from '../../utils/SchoolHelper'
 import DataTable from 'react-data-table-component'
@@ -10,11 +10,20 @@ import { useAuth } from '../../context/AuthContext'
 import { isGlobalHqReadRole } from "../../auth/roles";
 import { PERMISSIONS } from '../../auth/permissions'
 import { AutoText, useLanguage } from '../../i18n/LanguageContext';
-import { getSupervisorsFromCache } from '../../utils/SupervisorHelper';
-import { getDistrictStatesFromCache } from '../../utils/DistrictStateHelper';
+import { FaTasks } from 'react-icons/fa';
 import { getBaseUrl, handleRightClickAndFullScreen, getSpinner, checkAuth, LinkIcon, showSwalAlert, getFilterGif } from '../../utils/CommonHelper'
 
 const POPUP_KEYS = {'supervisorId': 'supervisorId', 'districtStateId': 'districtStateId', 'status': 'schStatus', 'q': 'popupFilter:school:search'};
+
+// An unavailable lookup must not replace the filter with a second SweetAlert.
+const fetchLookup = async (path, key, signal) => {
+  const {data} = await axios.get((await getBaseUrl()).toString() + path, {
+    headers: {Authorization: 'Bearer ' + localStorage.getItem('token')},
+    timeout: 8000, signal,
+  });
+  if (!data?.success || !Array.isArray(data[key])) throw new Error(key);
+  return data[key].filter(item => item?._id);
+};
 
 const List = () => {
   const { tr, direction, fontFamily } = useLanguage();
@@ -34,68 +43,77 @@ const List = () => {
   const [filteredSchool, setFilteredSchools] = useState(null)
   const [supervisors, setSupervisors] = useState([]);
   const [districtStates, setDistrictStates] = useState([]);
-  const [currentPage, setCurrentPage] = useState(1);
-  const navigate = useNavigate()
-
-  const requestRef=useRef(0);
-
-  const handlePageChange = (page) => {
-    setCurrentPage(page);
-  };
-
-  useEffect(() => {
-    const getSupervisorsMap = async (id) => {
-      const supervisors = await getSupervisorsFromCache(id);
-      setSupervisors(Array.isArray(supervisors) ? supervisors : []);
-    };
-    getSupervisorsMap();
-  }, []);
-
-  useEffect(() => {
-    const getDistrictStatesMap = async (id) => {
-      const districtStates = await getDistrictStatesFromCache(id);
-      setDistrictStates(Array.isArray(districtStates) ? districtStates : []);
-    };
-    getDistrictStatesMap();
-  }, []);
-  {/*
-  const ExpandedComponent = ({ data }) => {
-    return (
-      data.nameArabic || data.nameNative || data.address ?
-        <div className='ml-14 p-2 bg-blue-50'>
-          <p className='ml-14 text-xs'>{data.nameArabic}</p>
-          <p className='ml-14 text-xs'>{data.nameNative}</p>
-          <p className='ml-14 text-xs'>{"Address : "}
-            {data.address ? data.address : ""}
-            {data.city ? ", " + data.city : ""}
-            {data.landmark ? ", " + data.landmark : ""}
-            {data.districtState ? ", " + data.districtState : ""}
-          </p>
-        </div>
-        : null);
-  }*/}
-
+  const navigate = useNavigate();
   const { user, can } = useAuth();
+  const canFilter = isGlobalHqReadRole(user.role);
+  const requestRef = useRef(0);
+  const lookupRef = useRef(null);
+  const opening = useRef(false);
+  const [openingFilter, setOpeningFilter] = useState(false);
+
+  // Reuse the same in-flight request for each lookup. Retry failed loads on
+  // the next open; never retain them across users or unmounted pages.
+  useEffect(() => {
+    if (!canFilter || checkAuth("schoolsList") === "NO") return;
+    const controller = new AbortController();
+    const cache = new Map();
+    const lookup = (path, key, setItems) => {
+      if (!cache.has(key)) {
+        cache.set(key, fetchLookup(path, key, controller.signal).then(items => {
+          if (!controller.signal.aborted) setItems(items);
+          return items;
+        }).catch(() => {
+          cache.delete(key);
+          return null;
+        }));
+      }
+      return cache.get(key);
+    };
+    const load = () => Promise.all([
+      lookup('supervisor/fromCache/', 'supervisors', setSupervisors),
+      lookup('districtState/fromCache/', 'districtStates', setDistrictStates),
+    ]);
+    lookupRef.current = load;
+    load();
+    return () => {
+      lookupRef.current = null;
+      controller.abort();
+      opening.current = false;
+    };
+  }, [canFilter, user._id]);
 
   const openFilterPopup = async () => {
+    const load = lookupRef.current;
+    if (!load || opening.current) return;
+    opening.current = true;
+    setOpeningFilter(true);
     try {
-      const [supervisors, locations] = await loadPopupOptions(getSupervisorsFromCache, getDistrictStatesFromCache);
+      const [people, locations] = await load();
+      if (load !== lookupRef.current) return;
+      setOpeningFilter(false);
       const values = {...readPopupFilters(POPUP_KEYS),q:searchText};
       const choices=labels=>labels.map(label=>({value:label,label:tr(label)}));
       const next = await openPreservedFilterPopup({
         fields:[
-        {key:'supervisorId',label:'Supervisor',options:supervisors.map(item=>({value:String(item._id),label:`${item.supervisorId} : ${item.userId?.name || ''}`}))},
-        {key:'districtStateId',label:'District & State',options:locations.map(item=>({value:String(item._id),label:`${item.district}, ${item.state}`}))},
+        {key:'supervisorId',label:people ? 'Supervisor' : tr('Supervisor') + ' — ' + tr('Error!'),
+          disabled:!people, options:(people || []).map(item=>({value:String(item._id),label:[item.supervisorId,item.userId?.name].filter(Boolean).join(' : ')}))},
+        {key:'districtStateId',label:locations ? 'District & State' : tr('District & State') + ' — ' + tr('Error!'),
+          disabled:!locations, options:(locations || []).map(item=>({value:String(item._id),label:[item.district,item.state].filter(Boolean).join(', ')}))},
         {key:'status',label:'Status',options:choices(['Active','In-Active'])},
         ],values,defaults:Object.fromEntries(Object.keys(POPUP_KEYS).map(key=>[key,''])),tr,direction,fontFamily,
       });
-      if(!next)return;
+      if(!next || load !== lookupRef.current)return;
       savePopupFilters(POPUP_KEYS,next,'schools');
       setSearchText(next.q);
       if(Object.keys(POPUP_KEYS).some(key=>key!=='q' && next[key]))await getFilteredSchools();
       else await getSchools();
     } catch(error) {
-      showSwalAlert('Error!',error?.response?.data?.error || tr('Error!'),'error');
+      if (load === lookupRef.current) showSwalAlert('Error!',error?.response?.data?.error || tr('Error!'),'error');
+    } finally {
+      if (load === lookupRef.current) {
+        opening.current = false;
+        setOpeningFilter(false);
+      }
     }
   };
 
@@ -172,6 +190,7 @@ const List = () => {
     if (checkAuth("schoolsList") === "NO") {
       showSwalAlert("Error!", "User Authorization Failed!", "error");
       navigate("/login");
+      return;
     }
 
     const fetchSchools = async () => {
@@ -285,8 +304,12 @@ const List = () => {
           </div>
         </div>
 
-        {isGlobalHqReadRole(user.role) ?
-          <div className="mr-3" onClick={openFilterPopup}>{LinkIcon("#", "Filter")}</div>
+        {canFilter ?
+          <button type="button" className="mr-3 inline-flex items-center justify-center" onClick={openFilterPopup}
+            disabled={openingFilter || filtering} aria-busy={openingFilter} title={tr('Filter')} aria-label={tr('Filter')}>
+            <FaTasks aria-hidden="true" className="text-3xl lg:text-4xl text-fuchsia-500 bg-white rounded shadow-lg border-2 border-fuchsia-700 p-1 lg:p-1.5 hover:-translate-y-0.5" />
+            {openingFilter && <span role="status" className="text-xs">{tr('Loading...')}</span>}
+          </button>
           : null}
 
         {can(PERMISSIONS.NISWAN_CREATE) ?
@@ -302,7 +325,7 @@ const List = () => {
 
           <p>{localStorage.getItem('supervisorId') != null && localStorage.getItem('supervisorId') != 'null' ?
             <span className='text-blue-500'>{tr("Supervisor")}: <span className='text-gray-500'>
-              {supervisors.filter(supervisor => supervisor._id === localStorage.getItem('supervisorId')).map(supervisor => supervisor.supervisorId + " : " + supervisor.userId.name) + ", "}
+              {supervisors.filter(supervisor => supervisor._id === localStorage.getItem('supervisorId')).map(supervisor => [supervisor.supervisorId,supervisor.userId?.name].filter(Boolean).join(' : ')) + ", "}
             </span></span> : null}</p>
 
           <p className='lg:ml-3'>{localStorage.getItem('districtStateId') != null && localStorage.getItem('districtStateId') != 'null' ?
