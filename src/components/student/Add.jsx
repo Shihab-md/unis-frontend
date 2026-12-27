@@ -56,7 +56,7 @@ const getCourseById = (courses = [], courseId) => {
 
 const admissionYears = (course) => {
   const name = String(course?.name || "").trim();
-  if (course?.muallamaSource) return [{ value: "1", label: "1" }];
+  // Linked Muballiga keeps the normal 1–3 options. Lateral entry is a separate action.
   if (course?.muallama?.destination && Number(course.years) === 9) {
     return Array.from({length:9}, (_,i) => ({value:String(i+1),label:String(i+1)}));
   }
