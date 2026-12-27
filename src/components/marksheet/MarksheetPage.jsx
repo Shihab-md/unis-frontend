@@ -1,4 +1,3 @@
-import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import { useLanguage } from "../../i18n/LanguageContext";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Swal from "sweetalert2";
@@ -774,12 +773,12 @@ const MarksheetPage = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
           <div>
             <label className="block text-xs font-semibold text-slate-500">Niswan</label>
-            <SearchableNiswanSelect schools={safeSchools} name="schoolId" value={filters.schoolId} onChange={handleFilterChange} className="mt-1 w-full rounded border p-2 text-xs">
+            <select name="schoolId" value={filters.schoolId} onChange={handleFilterChange} className="mt-1 w-full rounded border p-2 text-xs">
               <option value="">Select Niswan</option>
               {safeSchools.map((school) => (
                 <option key={school._id} value={school._id}>{school.code} - {school.nameEnglish}</option>
               ))}
-            </SearchableNiswanSelect>
+            </select>
           </div>
 
           <div>
@@ -1113,12 +1112,12 @@ const MarksheetPage = () => {
           <div className="print:hidden mb-4 grid grid-cols-1 md:grid-cols-4 gap-3">
             <div>
               <label htmlFor="consolidated-niswan" className="block text-xs font-semibold text-slate-500">{tr("Niswan")}</label>
-              <SearchableNiswanSelect schools={consolidatedSchools} id="consolidated-niswan" value={consolidatedSchoolId} onChange={(e) => {
+              <select id="consolidated-niswan" value={consolidatedSchoolId} onChange={(e) => {
                 consolidatedRequest.current += 1; setConsolidatedSchoolId(e.target.value); setConsolidatedStudents([]); setConsolidatedStudentId(""); setConsolidatedData(null);
               }} className="mt-1 w-full rounded border p-2 text-xs">
                 <option value="">{tr("Select Niswan")}</option>
                 {consolidatedSchools.map((school) => <option key={school._id} value={school._id}>{school.code} - {school.nameEnglish}{school.active !== "Active" ? ` (${tr("In-Active")})` : ""}</option>)}
-              </SearchableNiswanSelect>
+              </select>
             </div>
             <div>
               <label htmlFor="consolidated-course" className="block text-xs font-semibold text-slate-500">{tr("Course")}</label>
@@ -1290,10 +1289,10 @@ const ConsolidatedMarksheetView = ({ data }) => {
             {years.map((yearBlock) =>
               yearBlock.exams.map((examBlock, examIndex) => {
                 const record = examBlock.record;
-                const papers = record?.papers?.length ? record.papers : [{ subjectCode: "-", titleOfPaper: "Not Entered", obtainedMarks: "", maxMarks: "", result: "" }];
+                const papers = record?.papers?.length ? record.papers : [{ subjectCode: "-", titleOfPaper: examBlock.equivalence || "Not Entered", obtainedMarks: "", maxMarks: "", result: "" }];
                 return papers.map((paper, paperIndex) => (
                   <tr key={`${yearBlock.year}-${examBlock.examType}-${paperIndex}`}>
-                    {examIndex === 0 && paperIndex === 0 ? <td rowSpan="3" className="border px-1 py-1 text-center font-bold">{getYearLabel(yearBlock.year)}</td> : null}
+                    {examIndex === 0 && paperIndex === 0 ? <td rowSpan={yearBlock.exams.reduce((n,e)=>n+Math.max(1,e.record?.papers?.length||0),0)} className="border px-1 py-1 text-center font-bold">{getYearLabel(yearBlock.year)}</td> : null}
                     {paperIndex === 0 ? <td rowSpan={papers.length} className="border px-1 py-1 text-center font-semibold">{examBlock.examType}</td> : null}
                     <td className="border px-1 py-1 text-center">{paper.subjectCode}</td>
                     <td className="border px-1 py-1">{paper.titleOfPaper}</td>

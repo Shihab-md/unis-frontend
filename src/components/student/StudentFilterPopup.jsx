@@ -44,7 +44,7 @@ const StudentFilterPopup = forwardRef(function StudentFilterPopup(
       <div className="grid grid-cols-4 gap-x-3 md:grid-cols-6">
         {field("courseId", "Course", (courses || []).map((course) => ({ value: String(course._id), label: course.name })), "col-span-2 md:col-span-3")}
         {field("year", "Year", Array.from({ length: 13 }, (_, year) => ({ value: String(year), label: String(year) })))}
-        {field("courseStatus", "Course Status", textOptions(["Admission", "Promoted", "Completed", "Not-Promoted"]), "md:col-span-2")}
+        {field("courseStatus", "Course Status", textOptions(["Admission", "Lateral Entry", "Promoted", "Completed", "Not-Promoted"]), "md:col-span-2")}
       </div>
       <div className="grid grid-cols-3 gap-x-3">
         {field("instituteId", "Institute", (institutes || []).map((institute) => ({ value: String(institute._id), label: institute.name })), "col-span-2")}

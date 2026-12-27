@@ -242,6 +242,11 @@ const View = () => {
 
                   <ViewCard type="header" text="Academic Details" />
 
+                  {academicRows.map(row=>row.lateralEntry || row.muallamaCompletion?.year ?
+                    <p key={row._id} className="py-2 font-semibold text-teal-800">
+                      {row.muallamaCompletion?.year ? "Muallama "+row.muallamaCompletion.year+" ≡ Muballiga "+row.muallamaCompletion.credit :
+                        "Muallama "+(row.lateralEntry || row.progressionExit).fromYear+" → Muballiga "+(row.lateralEntry || row.progressionExit).toYear}
+                    </p> : null)}
                   {/* Mobile / Tablet */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:hidden mt-3 mb-3">
                     {academicRows.length > 0 ? (

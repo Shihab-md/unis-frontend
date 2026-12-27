@@ -1,4 +1,3 @@
-import { translateStudentYearEnd } from "../i18n/studentYearEndReportText";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { getBaseUrl, showSwalAlert, showConfirmationSwalAlert, getButtonStyle, getButtonTooltip } from '../utils/CommonHelper';
@@ -71,6 +70,7 @@ export const columnsSelect = [
 const getCourseFeeStatusLabel = (invoiceSource, academicStatus) => {
   const src = String(invoiceSource || "").trim();
 
+  if (academicStatus === "Lateral Entry") return "Lateral Entry";
   if (src === "ADMISSION") return "Admission";
   if (src === "PROMOTE") return "Promoted";
   if (src === "COURSE_CHANGE") return "Course Change";
@@ -599,10 +599,9 @@ export const columnsSelectForAcademic = [
 
 const getStudentCourseYear = (course) => {
   const value = course?.years ?? course?.year;
-  if (value === null || value === undefined || String(value).trim() === "") return "-";
   const year = Number(value);
 
-  if (!Number.isFinite(year) || year < 0) return "-";
+  if (!Number.isFinite(year) || year <= 0) return "-";
 
   return year;
 };
@@ -646,9 +645,9 @@ const getStudentCourseStatus = (course, row) => {
 
   if (status === "Not Promoted") return "Not-Promoted";
   if (status === "Not-Promoted") return "Not-Promoted";
-  if (status && !["-", "null", "undefined"].includes(status)) return status;
+  if (status) return status;
 
-  return "Needs Review";
+  return "-";
 };
 
 const getStudentCourseStatusClass = (status) => {
@@ -663,7 +662,6 @@ const getStudentCourseStatusClass = (status) => {
 };
 
 export const StudentCourseTable = ({ row }) => {
-  const { language, tr } = useLanguage();
   const courses = Array.isArray(row.courses) ? row.courses : [];
 
   return (
@@ -694,7 +692,7 @@ export const StudentCourseTable = ({ row }) => {
                 return (
                   <tr key={course._id || i} className="hover:bg-sky-50/60">
                     <td className="px-2 py-1.5 text-slate-700 break-words">
-                      {course.name === "Course details missing" ? translateStudentYearEnd(course.name, language, tr) : course.name || "-"}
+                      {course.name || "-"}
                     </td>
 
                     <td className="px-1 py-1.5 text-center font-semibold text-sky-700">
@@ -704,8 +702,7 @@ export const StudentCourseTable = ({ row }) => {
                     <td
                       className={`px-1 py-1.5 text-center font-semibold break-words ${getStudentCourseStatusClass(status)}`}
                     >
-                      {translateStudentYearEnd(status, language, tr)}
-                      {course.statusReason && <p className="mt-1 text-[10px] font-normal">{translateStudentYearEnd(course.statusReason, language, tr)}</p>}
+                      {status}
                     </td>
                   </tr>
                 );

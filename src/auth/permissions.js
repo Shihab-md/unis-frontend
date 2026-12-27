@@ -23,6 +23,7 @@ export const PERMISSIONS = Object.freeze({
   STUDENT_EDIT: "student.edit",
   STUDENT_COURSE_CHANGE: "student.course.change",
   STUDENT_DELETE: "student.delete",
+  STUDENT_LATERAL_ENTRY: "student.lateralEntry",
   STUDENT_PROMOTE: "student.promote",
   STUDENT_IMPORT: "student.import",
   STUDENT_CLEANUP: "student.cleanup",

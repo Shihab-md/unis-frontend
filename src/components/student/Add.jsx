@@ -1317,6 +1317,7 @@ const Add = () => {
                       name="year1"
                       value={formData.year1 || ""}
                       onChange={handleChange}
+                      max={selectedCourse1?.muallamaSource ? 1 : selectedCourse1?.muallama?.destination ? 9 : undefined}
                       min="1"
                       onPaste={preventPasteNegative}
                       onKeyPress={preventMinus}

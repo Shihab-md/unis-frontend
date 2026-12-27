@@ -1,3 +1,4 @@
+import MuallamaSetup from "./MuallamaSetup";
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { getBaseUrl, handleRightClickAndFullScreen, getSpinner, checkAuth, getPrcessing, showSwalAlert } from '../../utils/CommonHelper';
@@ -90,6 +91,7 @@ const Edit = () => {
             type: course.type,
             remarks: course.remarks,
             fees: course.fees,
+            locked: !!(course.muallama?.destination || course.muallamaSource),
             years: course.years,
             promotionOrder: course.promotionOrder || 0,
 
@@ -191,6 +193,7 @@ const Edit = () => {
               <FaRegTimesCircle className="text-2xl ml-7 text-red-700 bg-gray-200 rounded-xl shadow-md items-center justify-end" />
             </Link>
           </div>
+          <MuallamaSetup course={course} id={id} />
           <form onSubmit={handleSubmit} autoComplete="off">
             <div className="py-2 lg:py-5 px-4 lg:px-7 border mt-5 mb-3 items-center justify-center rounded-lg shadow-lg bg-white">
               <div className="grid mt-3 grid-cols-1 md:grid-cols-2 gap-4 gap-y-7">
@@ -290,6 +293,7 @@ const Edit = () => {
                     </label>
                     <input
                       type="number"
+                      readOnly={course.locked || course.name?.trim().toLowerCase()==="muallama"}
                       name="years"
                       value={course.years}
                       onChange={handleChange}

@@ -1,3 +1,4 @@
+import { pathwayText } from "../../i18n/muallama";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FaArrowAltCircleLeft } from "react-icons/fa";
@@ -32,7 +33,8 @@ const getBulkPromoteSchoolContext = () => {
 
 export default function BulkPromote() {
   const navigate = useNavigate();
-  const { tr, direction, fontFamily } = useLanguage();
+  const { tr, direction, fontFamily, language } = useLanguage();
+  const [lateralLabel,exitLabel,feeLabel,creditLabel,,exitHint]=pathwayText(language);
   const { can } = useAuth();
 
   useEffect(() => {
@@ -235,13 +237,20 @@ export default function BulkPromote() {
     return candidates.filter((row) => selected[String(row.studentId)]);
   }, [candidates, selected]);
 
+  const firstSelected = selectedCandidates[0];
+  const milestoneYear = firstSelected?.milestone && selectedCandidates.every(s =>
+    s.milestone && s.fromYear === firstSelected.fromYear) ? firstSelected.fromYear : undefined;
+  const lateral = firstSelected?.lateral;
+  const canMove = can(PERMISSIONS.STUDENT_LATERAL_ENTRY) && lateral && milestoneYear &&
+    selectedCandidates.length <= 50 && selectedCandidates.length === selectedIds.length &&
+    selectedCandidates.every(s => s.lateral?.courseId === lateral.courseId && s.lateral.fee === lateral.fee);
   const hasFinalYearSelected = useMemo(() => {
     return selectedCandidates.some((row) => row.isFinalYear);
   }, [selectedCandidates]);
 
   const hasNonFinalYearSelected = useMemo(() => {
-    return selectedCandidates.some((row) => !row.isFinalYear);
-  }, [selectedCandidates]);
+    return !milestoneYear && selectedCandidates.some((row) => !row.isFinalYear);
+  }, [selectedCandidates,milestoneYear]);
 
   const hasPendingFeesSelected = useMemo(() => {
     return selectedCandidates.some((row) => row.hasPendingFees);
@@ -273,6 +282,9 @@ export default function BulkPromote() {
     }
 
     setLoading(true);
+    setCandidates([]);
+    setSelected({});
+    setGradesByStudentId({});
     try {
       const res = await fetchPromoteCandidates({ schoolId, targetAcYear, courseId });
       if (!res?.success) {
@@ -352,7 +364,7 @@ export default function BulkPromote() {
   };
 
   const validateGradesForAction = (action, studentIds) => {
-    if (action !== "PROMOTE" && action !== "COMPLETE") return true;
+    if (action === "NOT_PROMOTE") return true;
 
     const missing = studentIds.filter((sid) => !String(gradesByStudentId[sid] || "").trim());
 
@@ -414,7 +426,17 @@ export default function BulkPromote() {
     let title = tr("Confirm Action");
     let html = "";
 
-    if (action === "PROMOTE") {
+    if (action === "LATERAL_ENTRY") {
+      if (!canMove) return;
+      title = lateralLabel;
+      html = 'Muallama ' + milestoneYear + ' → Muballiga ' + lateral.year + ' (' + escapeHtml(acYearLabel) +
+        ')<br/>' + escapeHtml(feeLabel) + ': ₹' + lateral.fee + ' × ' + studentIds.length +
+        ' = <b>₹' + (lateral.fee * studentIds.length).toFixed(2) + '</b>';
+    } else if (action === "COMPLETE" && milestoneYear) {
+      title = exitLabel;
+      html = '<b>Muallama ' + milestoneYear + ' × ' + studentIds.length + '</b><br/>' +
+        escapeHtml(creditLabel) + ' ' + milestoneYear/3 + '<br/>' + escapeHtml(exitHint);
+    } else if (action === "PROMOTE") {
       title = tr("Are you sure to PROMOTE the selected Students?");
       html = tr("This will promote {{count}} student(s) for {{course}} into {{year}} and create fees invoice.", {
         count: `<b>${studentIds.length}</b>`, course: `<b>${escapeHtml(courseName)}</b>`, year: `<b>${escapeHtml(acYearLabel)}</b>`
@@ -446,7 +468,7 @@ export default function BulkPromote() {
     if (!result.isConfirmed) return;
 
     const gradesPayload = {};
-    if (action === "PROMOTE" || action === "COMPLETE") {
+    if (action !== "NOT_PROMOTE") {
       for (const sid of studentIds) {
         gradesPayload[sid] = String(gradesByStudentId[sid] || "").trim();
       }
@@ -460,6 +482,8 @@ export default function BulkPromote() {
         courseId,
         studentIds,
         policy: action,
+        entry: action==="LATERAL_ENTRY" ? {...lateral,sourceYearId:firstSelected.fromAcYearId} : undefined,
+        milestoneYear: action==="COMPLETE" ? milestoneYear : undefined,
         requireFeesPaid: true,
         chunkSize: 10,
         gradesByStudentId: gradesPayload,
@@ -483,7 +507,7 @@ export default function BulkPromote() {
         });
 
         restoreBulkPromoteSchoolContext();
-        loadCandidates();
+        await loadCandidates();
       }
     } catch (error) {
       console.error("[BulkPromote] Action failed", {
@@ -524,8 +548,9 @@ export default function BulkPromote() {
           </label>
           <select
             className="w-full border p-2 text-sm rounded"
+            disabled={loading}
             value={targetAcYear}
-            onChange={(e) => setTargetAcYear(e.target.value)}
+            onChange={(e) => {setTargetAcYear(e.target.value); setCandidates([]);setSelected({});setGradesByStudentId({});}}
           >
             <option value="">{tr("Select Academic Year")}</option>
             {academicYears.map((a) => (
@@ -542,6 +567,7 @@ export default function BulkPromote() {
           </label>
           <select
             className="w-full border p-2 text-sm rounded"
+            disabled={loading}
             value={courseType}
             onChange={(e) => setCourseType(e.target.value)}
           >
@@ -561,8 +587,8 @@ export default function BulkPromote() {
           <select
             className="w-full border p-2 text-sm rounded"
             value={courseId}
-            onChange={(e) => setCourseId(e.target.value)}
-            disabled={!courseType}
+            onChange={(e) => {setCourseId(e.target.value); setCandidates([]);setSelected({});setGradesByStudentId({});}}
+            disabled={loading || !courseType}
           >
             <option value="">{courseType ? tr("Select Course") : tr("Select type first")}</option>
             {filteredCourses.map((c) => (
@@ -622,6 +648,7 @@ export default function BulkPromote() {
 
               <div className="col-span-3 font-semibold text-slate-800">
                 <div>{s.name || "-"}</div>
+                {s.milestone && <small>{creditLabel} {s.fromYear/3}{s.lateral ? " · "+lateralLabel+" → "+s.lateral.year : ""}</small>}
 
                 {s.hasPendingFees ? (
                   <div className="mt-1 text-[11px] font-medium text-amber-700">
@@ -683,6 +710,11 @@ export default function BulkPromote() {
           </div>
 
           <div className="flex w-full flex-wrap gap-5 sm:w-auto">
+            {canMove && <button type="button" disabled={loading || hasPendingFeesSelected}
+              onClick={() => confirmAndSubmit("LATERAL_ENTRY")}
+              className="rounded-lg bg-sky-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+              {lateralLabel} → Muballiga {lateral.year}
+            </button>}
             <button
               onClick={() => confirmAndSubmit("PROMOTE")}
               disabled={loading || selectedCount === 0 || hasFinalYearSelected || hasPendingFeesSelected}
@@ -719,7 +751,7 @@ export default function BulkPromote() {
                   : ""
               }
             >
-              {loading ? tr("Working...") : tr("Complete")}
+              {loading ? tr("Working...") : milestoneYear ? exitLabel : tr("Complete")}
             </button>
           </div>
         </div>

@@ -1,5 +1,7 @@
+import { pathwayText } from "./muallama";
 const languages = ["en", "ta", "ur", "ar", "ml", "kn", "te"];
 const rows = [
+  languages.map(lang=>pathwayText(lang)[0]),
   ["The selected academic-year record is missing.", "தேர்ந்தெடுக்கப்பட்ட கல்வியாண்டுப் பதிவு இல்லை.", "منتخب تعلیمی سال کا ریکارڈ موجود نہیں۔", "سجل العام الدراسي المحدد مفقود.", "തിരഞ്ഞെടുത്ത അധ്യയന വർഷത്തെ രേഖ ലഭ്യമല്ല.", "ಆಯ್ದ ಶೈಕ್ಷಣಿಕ ವರ್ಷದ ದಾಖಲೆ ಇಲ್ಲ.", "ఎంచుకున్న విద్యా సంవత్సరం రికార్డు లేదు."],
   ["The selected academic record has no course entries.", "தேர்ந்தெடுக்கப்பட்ட கல்விப் பதிவில் பாடநெறி விவரங்கள் இல்லை.", "منتخب تعلیمی ریکارڈ میں کورس اندراجات موجود نہیں۔", "لا توجد مقررات في السجل الدراسي المحدد.", "തിരഞ്ഞെടുത്ത അക്കാദമിക് രേഖയിൽ കോഴ്സ് എൻട്രികളില്ല.", "ಆಯ್ದ ಶೈಕ್ಷಣಿಕ ದಾಖಲೆಯಲ್ಲಿ ಕೋರ್ಸ್ ನಮೂದುಗಳಿಲ್ಲ.", "ఎంచుకున్న విద్యా రికార్డులో కోర్సు నమోదులు లేవు."],
   ["Selected Academic Year", "தேர்ந்தெடுக்கப்பட்ட கல்வியாண்டு", "منتخب تعلیمی سال", "العام الدراسي المحدد", "തിരഞ്ഞെടുത്ത അധ്യയന വർഷം", "ಆಯ್ದ ಶೈಕ್ಷಣಿಕ ವರ್ಷ", "ఎంచుకున్న విద్యా సంవత్సరం"],
@@ -42,7 +44,7 @@ const rows = [
 const dictionaries = Object.fromEntries(languages.map((language, index) => [language, Object.fromEntries(rows.map((row) => [row[0], row[index]]))]));
 export const translateStudentYearEnd = (text, language, fallback = (value) => value) => dictionaries[language]?.[text] || fallback(text);
 export const yearEndStatusText = { DONE: "Done", PENDING: "Pending", NEEDS_REVIEW: "Needs Review", NO_STUDENTS: "No Students",
-  PROMOTED: "Promoted", NOT_PROMOTED: "Not Promoted", COMPLETED: "Completed", UNRESOLVED: "Unresolved" };
+  LATERAL_ENTRY: "Lateral Entry", PROMOTED: "Promoted", NOT_PROMOTED: "Not Promoted", COMPLETED: "Completed", UNRESOLVED: "Unresolved" };
 
 export const YEAR_END_REASON_TEXT = Object.freeze({
   STUDENT_RECORD_MISSING: "The academic record refers to a missing student.",

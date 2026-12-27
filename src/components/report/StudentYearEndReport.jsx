@@ -1,4 +1,3 @@
-import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import ReportsBreadcrumbs from "./ReportsBreadcrumbs";
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
@@ -10,9 +9,9 @@ import { translateStudentYearEnd, yearEndStatusText, YEAR_END_REASON_TEXT } from
 
 const initialFilters = { acYear: "", supervisorId: "", schoolId: "", courseId: "", status: "" };
 const statuses = ["DONE", "PENDING", "NEEDS_REVIEW"];
-const decisions = ["UNRESOLVED", "PROMOTED", "NOT_PROMOTED", "COMPLETED", "PENDING", "NEEDS_REVIEW"];
+const decisions = ["UNRESOLVED", "LATERAL_ENTRY", "PROMOTED", "NOT_PROMOTED", "COMPLETED", "PENDING", "NEEDS_REVIEW"];
 const numberText = (value) => Number(value || 0).toLocaleString("en-IN");
-const badgeStyle = (status) => status === "DONE" || status === "COMPLETED" || status === "PROMOTED"
+const badgeStyle = (status) => status === "LATERAL_ENTRY" || status === "DONE" || status === "COMPLETED" || status === "PROMOTED"
   ? "bg-emerald-100 text-emerald-900" : status === "NEEDS_REVIEW" ? "bg-rose-100 text-rose-900" : "bg-amber-100 text-amber-900";
 
 export default function StudentYearEndReport() {
@@ -176,7 +175,7 @@ function YearEndReport() {
         {(meta.academicYears || []).filter((year) => !year.isActive).map((year) => <option key={year._id} value={year._id}>{year.label}</option>)}
       </select></label>
       {select("supervisorId", "Supervisor", (meta.supervisors || []).map((item) => ({ value: item._id, label: [item.code, item.name].filter(Boolean).join(" : ") })))}
-      <label className="block text-sm"><span className="mb-1 block font-medium">{t("Niswan")}</span><SearchableNiswanSelect schools={meta.schools} aria-label={t("Niswan")} className="w-full rounded border border-slate-300 bg-white p-2" value={filters.schoolId} onChange={(event) => updateFilter("schoolId", event.target.value)}><option value="">{t("All")}</option>{(meta.schools || []).map((item) => <option key={item._id} value={item._id}>{`${item.code} : ${item.name}`}</option>)}</SearchableNiswanSelect></label>
+      {select("schoolId", "Niswan", (meta.schools || []).map((item) => ({ value: item._id, label: `${item.code} : ${item.name}` })))}
       {select("courseId", "Course", (meta.courses || []).map((item) => ({ value: item._id, label: item.name })))}
       {select("status", "Status", statuses.map((status) => ({ value: status, label: t(yearEndStatusText[status]) })))}
       <button type="button" className="self-end rounded border p-2 font-semibold" onClick={() => changeFilters({ ...initialFilters })}>{t("Reset Filters")}</button>
@@ -210,14 +209,14 @@ function YearEndReport() {
         <p className="mt-1 text-sm text-slate-600">{t("Filtered results")}: {numberText(report.summary.totalNiswans)} {t("Niswans")} | {numberText(report.summary.totalStudents)} {t("Students")} | {t("Pending Students")}: {numberText(report.summary.pendingStudents)}</p>
         <p className="mt-1 text-xs text-slate-500">{t("Student counts are unique. Needs Review students are included in Pending Students. Final-year counts refer to course decisions.")}</p>
         <div className="year-end-table-wrap mt-3 overflow-x-auto"><table className="w-full text-left text-sm">
-          <thead className="bg-slate-100"><tr>{["Niswan", "Supervisor", "Students", "Fully Processed", "Pending Students", "Needs Review", "Final-Year Decisions Pending", "Status", "Action"].map((label) => <th key={label} className="p-2">{t(label)}</th>)}</tr></thead>
+          <thead className="bg-slate-100"><tr>{["Niswan", "Supervisor", "Students", "Fully Processed", "Pending Students", "Needs Review", "Lateral Entry", "Final-Year Decisions Pending", "Status", "Action"].map((label) => <th key={label} className="p-2">{t(label)}</th>)}</tr></thead>
           <tbody>{report.rows.map((row) => <tr key={row.schoolId} className="border-t align-middle">
             <td className="p-2"><button type="button" className="text-left font-semibold text-sky-900 underline" aria-haspopup="dialog" aria-controls="year-end-student-details" aria-expanded={detailSchool === row.schoolId} onClick={() => openDetails(row.schoolId)}>{row.code} : {row.name}</button><p className="text-xs text-slate-500">{t(row.active)}{row.contact ? ` | ${row.contact}` : ""}</p></td>
             <td className="p-2">{row.supervisorName || "-"}<p className="text-xs text-slate-500">{row.supervisorCode}</p></td>
             <td className="p-2 text-center">{countButton(row.totalStudents, row.schoolId)}</td><td className="p-2 text-center">{numberText(row.processedStudents)}</td>
             <td className="p-2 text-center">{countButton(row.pendingStudents, row.schoolId, "UNRESOLVED")}</td>
             <td className="p-2 text-center">{countButton(row.needsReviewStudents, row.schoolId, "NEEDS_REVIEW")}</td>
-            <td className="p-2 text-center">{numberText(row.finalYearPending)}</td><td className="p-2">{statusBadge(row.status)}{filters.courseId && row.allCoursesStatus !== row.status && <p className="mt-1 text-xs text-slate-500">{t("All Courses")}: {t(yearEndStatusText[row.allCoursesStatus])}</p>}</td>
+            <td className="p-2 text-center">{countButton(row.lateralEntry, row.schoolId, "LATERAL_ENTRY")}</td><td className="p-2 text-center">{numberText(row.finalYearPending)}</td><td className="p-2">{statusBadge(row.status)}{filters.courseId && row.allCoursesStatus !== row.status && <p className="mt-1 text-xs text-slate-500">{t("All Courses")}: {t(yearEndStatusText[row.allCoursesStatus])}</p>}</td>
             <td className="p-2"><button type="button" className="year-end-no-print whitespace-nowrap rounded border border-sky-300 px-3 py-1 font-semibold text-sky-900" aria-haspopup="dialog" aria-controls="year-end-student-details" onClick={() => openDetails(row.schoolId)}>{t("View Details")}</button></td>
           </tr>)}</tbody></table>{!report.rows.length && <p className="p-4 text-center">{t("No records found.")}</p>}</div>
       </div>
@@ -233,12 +232,12 @@ function YearEndReport() {
           <button type="button" className="mt-2 rounded border bg-white px-3 py-1 font-semibold" onClick={() => setDetailRefresh((value) => value + 1)}>{t("Retry")}</button></div>}
         {details && <>
           <p className="mt-3 text-xs text-slate-600">{t("Course counts refer to the selected decision filter. Students studying multiple courses appear once per course.")}</p>
-          <div className="year-end-table-wrap mt-2 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-100"><tr>{["Course", "Entries", "Promoted", "Not Promoted", "Completed", "Pending", "Needs Review"].map((label) => <th key={label} className="p-2">{t(label)}</th>)}</tr></thead><tbody>{details.courses.map((course) => <tr key={course.courseId || "missing"} className="border-t"><td className="p-2">{course.courseName || t("Course details missing")}</td>{[course.entries, course.promoted, course.notPromoted, course.completed, course.pending, course.needsReview].map((count, index) => <td key={index} className="p-2 text-center">{numberText(count)}</td>)}</tr>)}</tbody></table></div>
+          <div className="year-end-table-wrap mt-2 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-100"><tr>{["Course", "Entries", "Promoted", "Not Promoted", "Completed", "Lateral Entry", "Pending", "Needs Review"].map((label) => <th key={label} className="p-2">{t(label)}</th>)}</tr></thead><tbody>{details.courses.map((course) => <tr key={course.courseId || "missing"} className="border-t"><td className="p-2">{course.courseName || t("Course details missing")}</td>{[course.entries, course.promoted, course.notPromoted, course.completed, course.lateralEntry, course.pending, course.needsReview].map((count, index) => <td key={index} className="p-2 text-center">{numberText(count)}</td>)}</tr>)}</tbody></table></div>
           <p className="mt-4 text-sm">{t("Student course entries shown")}: {numberText(details.entries.length)} / {numberText(details.totalEntries)} | {t("Page")}: {details.page}</p>
           <div className="year-end-table-wrap mt-2 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-100"><tr>{["Student ID", "Student Name", "Course / Year", "Decision", "Reason"].map((label) => <th key={label} className="p-2">{t(label)}</th>)}</tr></thead><tbody>{details.entries.map((entry) => <tr key={`${entry.studentId}-${entry.courseId}`} className="border-t align-middle">
             <td className="p-2">{entry.rollNumber || "-"}</td><td className="p-2">{entry.studentName || "-"}</td>
             <td className="p-2">{entry.courseName || "-"}{Number.isFinite(entry.sourceYear) ? ` / ${entry.sourceYear}` : ""}{entry.isFinalYear && <p className="text-xs text-slate-500">{t("Final Year")}</p>}</td>
-            <td className="p-2">{statusBadge(entry.decision)}</td><td className="p-2">{t(YEAR_END_REASON_TEXT[entry.reasonCode] || "-")}</td>
+            <td className="p-2">{statusBadge(entry.decision)}{entry.decision === "LATERAL_ENTRY" && <p>{entry.targetCourseName} / {entry.targetYear}</p>}</td><td className="p-2">{t(YEAR_END_REASON_TEXT[entry.reasonCode] || "-")}</td>
           </tr>)}</tbody></table>{!details.entries.length && <p className="p-4">{t("No records found.")}</p>}</div>
           <div className="year-end-no-print mt-3 flex items-center gap-3"><button type="button" className="rounded border px-3 py-1 disabled:opacity-50" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>{t("Previous")}</button><button type="button" className="rounded border px-3 py-1 disabled:opacity-50" disabled={page * details.limit >= details.totalEntries} onClick={() => setPage((value) => value + 1)}>{t("Next")}</button><span className="text-xs text-slate-500">{t("Excel export includes all matching pages.")}</span></div>
         </>}
