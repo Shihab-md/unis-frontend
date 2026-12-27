@@ -2,7 +2,10 @@ import { yearText } from "../../i18n/enrollmentText";
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import Swal from "sweetalert2";
-import { useNavigate, Link } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
+import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
+import { formatNiswanLabel } from "../../utils/niswanLabel";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { getSchoolsFromCache } from '../../utils/SchoolHelper';
 import { getAcademicYearsFromCache } from '../../utils/AcademicYearHelper';
 import { getInstitutesFromCache } from '../../utils/InstituteHelper';
@@ -20,89 +23,13 @@ import { formatCompactAge, formatCompactDuration } from "../../utils/studentProf
 
 const OBJECT_ID_RE = /^[a-fA-F0-9]{24}$/;
 
-const extractObjectIdText = (value) => {
-  if (value === undefined || value === null) return "";
-
-  if (typeof value === "object") {
-    return (
-      extractObjectIdText(value._id) ||
-      extractObjectIdText(value.id) ||
-      extractObjectIdText(value.value) ||
-      ""
-    );
-  }
-
-  const text = String(value || "").trim();
-  if (!text || text === "null" || text === "undefined" || text === "[object Object]") {
-    return "";
-  }
-
-  try {
-    if (text.startsWith("{") || text.startsWith("[")) {
-      const parsed = JSON.parse(text);
-      const parsedId = extractObjectIdText(parsed);
-      if (parsedId) return parsedId;
-    }
-  } catch {
-    // Continue with plain string extraction.
-  }
-
-  const exact = OBJECT_ID_RE.test(text) ? text : "";
-  if (exact) return exact;
-
-  const match = text.match(/[a-fA-F0-9]{24}/);
-  return match?.[0] || "";
-};
-
-const isValidObjectId = (value) => OBJECT_ID_RE.test(extractObjectIdText(value));
-
-const getStoredSchoolId = () => {
-  const candidates = [
-    localStorage.getItem("schoolId"),
-    sessionStorage.getItem("studentSelectedSchoolId"),
-    sessionStorage.getItem("bulkPromoteSchoolId"),
-    localStorage.getItem("selectedSchoolId"),
-  ];
-
-  for (const value of candidates) {
-    const id = extractObjectIdText(value);
-    if (id) return id;
-  }
-
-  return "";
-};
-
-const resolveSchoolIdFromLocalStorage = (schools = []) => {
-  const storedId = getStoredSchoolId();
-  if (storedId) return storedId;
-
-  const storedSchoolName = String(
-    localStorage.getItem("schoolName") ||
-    sessionStorage.getItem("studentSelectedSchoolName") ||
-    sessionStorage.getItem("bulkPromoteSchoolName") ||
-    ""
-  ).toLowerCase();
-
-  if (!storedSchoolName) return "";
-
-  const safeSchools = Array.isArray(schools) ? schools : [];
-  const matchedSchool = safeSchools.find((school) => {
-    const code = String(school?.code || "").toLowerCase();
-    const nameEnglish = String(school?.nameEnglish || "").toLowerCase();
-    const id = extractObjectIdText(school?._id);
-
-    return (
-      id &&
-      ((code && storedSchoolName.includes(code)) ||
-        (nameEnglish && storedSchoolName.includes(nameEnglish)))
-    );
-  });
-
-  return extractObjectIdText(matchedSchool?._id);
+const schoolIdOf = value => {
+  const id = String(value?._id ?? value ?? "").trim();
+  return OBJECT_ID_RE.test(id) ? id.toLowerCase() : "";
 };
 
 const persistSelectedSchoolContext = (schoolId, schools = []) => {
-  const normalizedSchoolId = extractObjectIdText(schoolId);
+  const normalizedSchoolId = schoolIdOf(schoolId);
   if (!normalizedSchoolId) return "";
 
   localStorage.setItem("schoolId", normalizedSchoolId);
@@ -127,8 +54,12 @@ const getCourseById = (courses = [], courseId) => {
   return safeCourses.find((course) => String(course._id) === String(courseId));
 };
 
-const getMakthabYearOptions = (courseName = "") => {
-  const name = String(courseName || "").trim();
+const admissionYears = (course) => {
+  const name = String(course?.name || "").trim();
+  if (course?.muallamaSource) return [{ value: "1", label: "1" }];
+  if (course?.muallama?.destination && Number(course.years) === 9) {
+    return Array.from({length:9}, (_,i) => ({value:String(i+1),label:String(i+1)}));
+  }
 
   if (name.includes("Makthab_Level1")) {
     return [
@@ -195,7 +126,18 @@ const Add = () => {
   const [fees6Val, setFees6Val] = useState("");
 
   const [acYear, setAcYear] = useState("");
-  const [selectedSchoolId, setSelectedSchoolId] = useState(() => getStoredSchoolId());
+  const { user } = useAuth();
+  const { state } = useLocation();
+  const isHQ = ["superadmin", "hqadmin"].includes(user?.role);
+  const assignedId = schoolIdOf(user?.schoolId);
+  const [preferredId] = useState(() => {
+    if (state?.studentActorId) return state.studentActorId === String(user?._id)
+      ? schoolIdOf(state.studentSchoolId) : "";
+    return schoolIdOf(localStorage.getItem("schoolId"));
+  });
+  const [pickedId, setPickedId] = useState("");
+  const [loadingSchools, setLoadingSchools] = useState(true);
+  const [reloadSchools, retrySchools] = useState(0);
 
   const [showIslamicStudies, setShowIslamicStudies] = useState(false);
   const [showSchool, setShowSchool] = useState(false);
@@ -217,22 +159,22 @@ const Add = () => {
     }
   }, [navigate]);
 
+  // Admin identity comes from verified membership. HQ may recover a lost list
+  // selection, but never silently adopt a different school by matching a name.
+  const available = id => safeSchools.find(row => schoolIdOf(row._id) === id);
+  const fixed = available(isHQ ? preferredId : assignedId);
+  const selectedSchool = fixed || (isHQ && pickedId ? available(pickedId) : null);
+  const selectedSchoolId = schoolIdOf(selectedSchool?._id);
   useEffect(() => {
-    const storedSchoolId = resolveSchoolIdFromLocalStorage(safeSchools);
-    if (!storedSchoolId) return;
-
-    const normalizedSchoolId = persistSelectedSchoolContext(storedSchoolId, safeSchools);
-    setSelectedSchoolId(normalizedSchoolId);
-  }, [schools.length]);
-
-  useEffect(() => {
-    const getSchoolsMap = async () => {
-      const schoolsData = await getSchoolsFromCache();
-      setSchools(Array.isArray(schoolsData) ? schoolsData.filter((school) => school.active === "Active") : []);
-    };
-
-    getSchoolsMap();
-  }, []);
+    let live = true;
+    setLoadingSchools(true);
+    getSchoolsFromCache().then(rows => {
+      if (live) setSchools(Array.isArray(rows) ? rows.filter(row =>
+        row?.active === "Active" && schoolIdOf(row._id)) : []);
+    }).catch(() => { if (live) setSchools([]); })
+      .finally(() => { if (live) setLoadingSchools(false); });
+    return () => { live = false; };
+  }, [reloadSchools]);
 
   const activeYears = safeAcademicYears.filter(item => item.active === "Active");
   const activeAcademicYear = activeYears.length === 1 ? activeYears[0] : null;
@@ -267,7 +209,7 @@ const Add = () => {
 
   useEffect(() => {
     const getCoursesMap = async () => {
-      const coursesData = await getCoursesFromCache();
+      const coursesData = await getCoursesFromCache({studentEntry:true});
       setCourses(Array.isArray(coursesData) ? coursesData : []);
     };
     getCoursesMap();
@@ -457,9 +399,9 @@ const Add = () => {
       setFees1Val(nextFees1);
       nextFormData.fees1 = nextFees1;
 
-      const makthabOptions = getMakthabYearOptions(selectedCourse?.name);
-      if (makthabOptions.length > 0) {
-        nextFormData.year1 = String(makthabOptions[0].value);
+      const options = admissionYears(selectedCourse);
+      if (options.length > 0) {
+        nextFormData.year1 = String(options[0].value);
       }
     } else if (name === "courseId2") {
       const selectedCourse = getCourseById(safeCourses, value);
@@ -587,25 +529,17 @@ const Add = () => {
       return;
     }
 
-    const resolvedSchoolId = persistSelectedSchoolContext(
-      selectedSchoolId || resolveSchoolIdFromLocalStorage(safeSchools),
-      safeSchools
-    );
-
-    if (!isValidObjectId(resolvedSchoolId)) {
+    if (loadingSchools || !selectedSchoolId) {
       setProcessing(false);
-      showSwalAlert(
-        "Info!",
-        "Niswan is not available in localStorage. Please open Student List once and select the Niswan.",
-        "info"
-      );
+      showSwalAlert("Info!", tr("Select Niswan"), "info");
       return;
     }
+    const resolvedSchoolId = selectedSchoolId;
 
     const formDataObj = new FormData();
 
     Object.keys(formData).forEach((key) => {
-      // Always use the verified localStorage Niswan id below.
+      // Only submit the active school shown on this form.
       if (key === "schoolId") return;
 
       const value = formData[key];
@@ -642,6 +576,7 @@ const Add = () => {
 
       if (response.data.success) {
         setProcessing(false);
+        if (isHQ) persistSelectedSchoolContext(resolvedSchoolId, safeSchools);
         showSwalAlert("Success!", "Successfully Added!", "success");
         navigate("/dashboard/students");
       }
@@ -679,8 +614,7 @@ const Add = () => {
   };
 
   const selectedCourse1 = getCourseById(safeCourses, formData.courseId1);
-  const makthabYearOptions = getMakthabYearOptions(selectedCourse1?.name);
-  const isMakthabLevelCourse = makthabYearOptions.length > 0;
+  const yearOptions = admissionYears(selectedCourse1);
 
   return (
     <>
@@ -703,25 +637,22 @@ const Add = () => {
                 <label className="block mt-2 text-xs sm:text-sm font-medium text-slate-500">
                   {tr("Niswan")} <span className="text-red-700">*</span>
                 </label>
-                <select
-                  name="schoolId"
-                  value={selectedSchoolId}
-                  onChange={(event) => {
-                    const nextSchoolId = persistSelectedSchoolContext(event.target.value, safeSchools);
-                    setSelectedSchoolId(nextSchoolId);
-                    handleChange(event);
-                  }}
-                  disabled={true}
-                  className="mt-2 p-2 block w-full border border-gray-300 rounded-md"
-                  required
-                >
-                  <option value=""></option>
-                  {safeSchools.map((school) => (
-                    <option key={school._id} value={school._id}>
-                      {school.code + " : " + school.nameEnglish}
-                    </option>
-                  ))}
-                </select>
+                {loadingSchools ? <p role="status">{tr("Loading...")}</p>
+                  : fixed ? <input name="schoolId" type="text" readOnly
+                      aria-label={tr("Niswan")} value={formatNiswanLabel(fixed)}
+                      className="mt-2 p-2 block w-full rounded-md border border-gray-300 bg-gray-50" />
+                  : isHQ && safeSchools.length ? (
+                    <SearchableNiswanSelect name="schoolId" schools={safeSchools} required
+                      value={selectedSchoolId} onChange={e => setPickedId(e.target.value)}>
+                      <option value="">{tr("Select Niswan")}</option>
+                      {safeSchools.map(row => <option key={row._id} value={row._id}>
+                        {formatNiswanLabel(row)}
+                      </option>)}
+                    </SearchableNiswanSelect>
+                  ) : <div role="alert" className="text-red-700">
+                    {tr("Niswan NOT selected.")}{" "}
+                    <button type="button" className="underline" onClick={() => retrySchools(n => n+1)}>{tr("Refresh")}</button>
+                  </div>}
               </div>
             </div>
             <div className="flex space-x-3 mb-5" />
@@ -1296,36 +1227,13 @@ const Add = () => {
                     {tr("Year / Grade")} <span className="text-red-700">*</span>
                   </label>
 
-                  {isMakthabLevelCourse ? (
-                    <select
-                      name="year1"
-                      value={formData.year1 || ""}
-                      onChange={handleChange}
-                      className="mt-2 p-2 block w-full border border-gray-300 rounded-md"
-                      required
-                    >
-                      <option value=""></option>
-                      {makthabYearOptions.map((item) => (
-                        <option key={item.value} value={item.value}>
-                          {item.label}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="number"
-                      name="year1"
-                      value={formData.year1 || ""}
-                      onChange={handleChange}
-                      max={selectedCourse1?.muallamaSource ? 1 : selectedCourse1?.muallama?.destination ? 9 : undefined}
-                      min="1"
-                      onPaste={preventPasteNegative}
-                      onKeyPress={preventMinus}
-                      onKeyDown={handleKeyDown}
-                      className="mt-2 p-2 block w-full border border-gray-300 rounded-md"
-                      required
-                    />
-                  )}
+                  <select name="year1" value={formData.year1 || ""} onChange={handleChange}
+                    className="mt-2 p-2 block w-full border border-gray-300 rounded-md" required>
+                    <option value=""></option>
+                    {yearOptions.map(item => <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>)}
+                  </select>
                 </div>
 
                 {/* Fees1 */}
@@ -1776,8 +1684,8 @@ const Add = () => {
           </div>
 
           <button
-            type="submit"
-            className="w-full mt-3 bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 px-4 rounded-lg shadow-lg hover:-translate-y-0.5"
+            type="submit" disabled={loadingSchools || !selectedSchoolId}
+            className="disabled:opacity-50 w-full mt-3 bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 px-4 rounded-lg shadow-lg hover:-translate-y-0.5"
           >
             <AutoText text={tr("Add Student") } variant="button" className="font-bold" />
           </button>

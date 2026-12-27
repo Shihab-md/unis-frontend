@@ -311,7 +311,7 @@ export const getCoursesFromCache = async (id) => {
   let courses;
   try {
     const responnse = await axios.get(
-      (await getBaseUrl()).toString() + `course/fromCache/`,
+      (await getBaseUrl()).toString() + (id?.studentEntry === true ? "course/fromCache/?studentEntry=1" : "course/fromCache/"),
       {
         headers: {
           Authorization: `Bearer ${localStorage.getItem("token")}`,

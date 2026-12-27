@@ -326,12 +326,13 @@ const List = () => {
   const getFilteredStudents = async () => {
     listAbort.current?.abort(); const controller = new AbortController(); listAbort.current = controller;
     const request = ++listRead.current;
+    const requestedSchoolId = localStorage.getItem("schoolId") || schId;
     setFiltering(true); setStudents([]); setFilteredStudents(null); setListAcademicYear(null);
     localStorage.removeItem("students");
     try {
       const response = await axios.get(
         (await getBaseUrl()).toString() + "student/byFilter/"
-        + localStorage.getItem("schoolId") + "/"
+        + requestedSchoolId + "/"
         + getFilterPathValue("courseId") + "/" + getFilterPathValue("status") + "/"
         + getFilterPathValue("acYear") + "/" + getFilterPathValue("maritalStatus") + "/"
         + getFilterPathValue("hosteller") + "/" + getFilterPathValue("year") + "/"
@@ -343,6 +344,7 @@ const List = () => {
       let sno = 1;
       const data = response.data.students.map((student) => mapStudentForList(student, sno++, getFilteredStudents));
       setStudents(data); setFilteredStudents(data);
+      setSchId(requestedSchoolId);
       setListAcademicYear(response.data.academicYear || null);
     } catch (error) {
       if (!controller.signal.aborted && request === listRead.current && listMounted.current) {
@@ -995,7 +997,7 @@ const List = () => {
         {renderLookupFilterButton({ tr, onClick: openFilterPopup, loading: lookups.loading, disabled: filtering, className: "mr-1" })}
 
         {canAddStudent ? (
-          <div className="ml-1" onClick={() => navigate(`/dashboard/add-student`)}>
+          <div className="ml-1" onClick={() => navigate("/dashboard/add-student", {state:{studentSchoolId:schId, studentActorId:String(user._id)}})}>
             {LinkIcon("#", "Add")}
           </div>
         ) : null}
