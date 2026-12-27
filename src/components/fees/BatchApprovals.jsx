@@ -1,4 +1,4 @@
-import { formatNiswanLabel } from "../../utils/niswanLabel";
+import { ViewProof } from "./PaymentProof";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   fetchPendingBatches,
@@ -51,18 +51,25 @@ export default function BatchApprovals() {
     load();
   }, [canView]);
 
+  const request = React.useRef(0);
   const openBatch = async (b) => {
+    if(processing)return;
+    const seq=++request.current;
     setSelectedBatch(b);
     setDetails(null);
 
     try {
       setDetailLoading(true);
       const d = await fetchBatchDetails(b._id);
+      if(seq!==request.current)return;
+      if(d?.batch?._id!==b._id)throw Error("Batch mismatch");
       setDetails(d);
     } catch {
+      if(seq!==request.current)return;
+      setSelectedBatch(null);
       showSwalAlert("Error!", "Failed to load batch details", "error");
     } finally {
-      setDetailLoading(false);
+      if(seq===request.current)setDetailLoading(false);
     }
   };
 
@@ -71,7 +78,7 @@ export default function BatchApprovals() {
       showSwalAlert("Error!", "You do not have permission to approve payment batches.", "error");
       return;
     }
-    if (!selectedBatch) return;
+    if (!selectedBatch || details?.batch?._id!==selectedBatch._id || processing) return;
 
     setProcessing(true);
     try {
@@ -100,7 +107,7 @@ export default function BatchApprovals() {
       showSwalAlert("Error!", "You do not have permission to reject payment batches.", "error");
       return;
     }
-    if (!selectedBatch) return;
+    if (!selectedBatch || details?.batch?._id!==selectedBatch._id || processing) return;
 
     const reason = window.prompt("Reject reason?");
     if (!reason) return;
@@ -121,13 +128,6 @@ export default function BatchApprovals() {
     } finally {
       setProcessing(false);
     }
-  };
-
-  const getProofLinks = (b) => {
-    const view = b?.proofDriveViewUrl || b?.proofUrl || "";
-    const download = b?.proofDriveDownloadUrl || "";
-    const name = b?.proofFileName || "";
-    return { view, download, name };
   };
 
   const clearFilters = () => {
@@ -165,7 +165,7 @@ export default function BatchApprovals() {
       const rowBatchNo = String(b?.batchNo || "").toLowerCase();
       const rowAcademicYear = String(b?.acYear?.acYear || b?.acYear || "").toLowerCase();
       const rowNiswan = String(
-        formatNiswanLabel(b?.schoolId)
+        `${b?.schoolId?.nameEnglish || ""} ${b?.schoolId?.districtStateId?.district || ""} ${b?.schoolId?.districtStateId?.state || ""}`
       ).toLowerCase();
       const rowMode = String(b?.mode || "").toLowerCase();
       const rowPaidDate = b?.paidDate
@@ -284,31 +284,14 @@ export default function BatchApprovals() {
               <div className="mb-2"><b>Ref # :</b> {batchInfo?.referenceNo || "-"}</div>
 
               <div className="mb-2">
-                <b>Proof :</b>{" "}
-                {(() => {
-                  const { view, name } = getProofLinks(batchInfo);
-                  if (!view) return <span className="text-gray-400 font-bold">-</span>;
-
-                  return (
-                    <>
-                      <a
-                        className="text-blue-700 underline font-bold"
-                        href={view}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        View
-                      </a>
-                      {name ? <span className="text-[11px] text-gray-500"> ({name})</span> : null}
-                    </>
-                  );
-                })()}
+                <ViewProof key={batchInfo?._id} batch={batchInfo}/>
+                <span className="ml-2 text-xs break-all">{batchInfo?.proofFileName}</span>
               </div>
 
               <div className="mb-2">
                 <b>Niswan :</b>{" "}
                 {batchInfo?.schoolId
-                  ? formatNiswanLabel(batchInfo.schoolId, "-")
+                  ? `${batchInfo.schoolId.nameEnglish || "-"}, ${batchInfo.schoolId?.districtStateId?.district || "-"}, ${batchInfo.schoolId?.districtStateId?.state || "-"}`
                   : "-"}
               </div>
 
