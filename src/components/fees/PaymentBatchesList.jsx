@@ -1,4 +1,6 @@
-import { ViewProof } from "./PaymentProof";
+import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
+import { formatNiswanLabel } from "../../utils/niswanLabel";
+import { schoolLookup } from "../../utils/niswanLookup";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { showSwalAlert, LinkIcon, getPrcessing } from "../../utils/CommonHelper";
 import { fetchSentBatches } from "../../api/feesBatchesApi";
@@ -11,7 +13,7 @@ import { isHqAccountsRole } from "../../auth/roles";
 import { yearBatchAmount, yearBatchCount, isAcademicYearResponse, buildBatchYearCsv } from "../../utils/paymentBatchYearView";
 
 export default function PaymentBatchesList() {
-  const { can } = useAuth();
+  const { user, can } = useAuth();
   const canViewHistory = can(PERMISSIONS.ACCOUNTS_BATCH_HISTORY_VIEW);
   const role = localStorage.getItem("role");
   const isHQ = isHqAccountsRole(role);
@@ -26,7 +28,13 @@ export default function PaymentBatchesList() {
   const [status, setStatus] = useState("ALL");
 
   const [loading, setLoading] = useState(false);
-  const [batches, setBatches] = useState([]);
+  // Keep an explicitly selected historical school visible while batches reload.
+  const [selectedSchool, setSelectedSchool] = useState(null);
+  const [batchRows, setBatches] = useState([]);
+  const batches = useMemo(() => {
+    const lookup = schoolLookup(schools);
+    return batchRows.map(row => ({ ...row, schoolId: lookup(row.schoolId) }));
+  }, [batchRows, schools]);
   const [openId, setOpenId] = useState(null);
   const searchSequence = useRef(0);
 
@@ -65,6 +73,9 @@ export default function PaymentBatchesList() {
 
   const availableSchools = useMemo(() => {
     const map = new Map(); // schoolId -> { _id, code, nameEnglish }
+    if (selectedSchool && String(selectedSchool._id) === schoolId) {
+      map.set(schoolId, selectedSchool);
+    }
     for (const school of schoolOptions) {
       if (school?._id) map.set(String(school._id), school);
     }
@@ -75,7 +86,7 @@ export default function PaymentBatchesList() {
     return Array.from(map.values()).sort((a, b) =>
       String(a.code || "").localeCompare(String(b.code || ""))
     );
-  }, [batches, schoolOptions]);
+  }, [batches, schoolOptions, schoolId, selectedSchool]);
 
   const runSearch = async () => {
     if (!canViewHistory) return;
@@ -201,6 +212,33 @@ export default function PaymentBatchesList() {
 
   //if (loading) return getPrcessing();
 
+  // ✅ helper: show proof links (Drive first, fallback proofUrl)
+  const renderProof = (b) => {
+    const view = b?.proofDriveViewUrl || b?.proofUrl || "";
+    const download = b?.proofDriveDownloadUrl || "";
+    const name = b?.proofFileName || "";
+
+    if (!view) return <b>-</b>;
+
+    return (
+      <>
+        <a className="text-blue-700 underline font-bold" href={view} target="_blank" rel="noreferrer">
+          View
+        </a>
+        {/*{download ? (
+          <>
+            {" / "}
+            <a className="text-emerald-700 underline font-bold" href={download} target="_blank" rel="noreferrer">
+              Download
+            </a>
+          </>
+        ) : null}*/}
+        {name ? <span className="text-[11px] text-gray-500"> ({name})</span> : null}
+      </>
+    );
+  };
+
+
   if (!canViewHistory) {
     return (
       <div className="p-4 max-w-7xl mx-auto">
@@ -251,20 +289,35 @@ export default function PaymentBatchesList() {
 
         {isHQ ? (
           <div className="md:col-span-5">
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Niswan</label>
-            <select className="w-full border p-2 text-sm rounded" value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+            <label htmlFor="batch-niswan-search" className="block text-xs font-semibold text-slate-700 mb-1">Niswan</label>
+            <SearchableNiswanSelect
+              id="batch-niswan-search"
+              aria-describedby="batch-niswan-hint"
+              schools={availableSchools}
+              className="w-full border p-2 text-sm rounded"
+              value={schoolId}
+              onChange={(event) => {
+                const next = event.target.value;
+                setSelectedSchool(availableSchools.find(s => String(s._id) === next) || null);
+                setSchoolId(next);
+              }}
+            >
               <option value="ALL">All Niswans</option>
               {availableSchools.map((s) => (
                 <option key={s._id} value={s._id}>
-                  {s.code} : {s.nameEnglish}
+                  {formatNiswanLabel(s, "-")}
                 </option>
               ))}
-            </select>
+            </SearchableNiswanSelect>
+            <p id="batch-niswan-hint" className="mt-1 text-xs text-slate-600">
+              Type a Niswan code, name or address to search.
+            </p>
+            {schoolId !== "ALL" && <p className="mt-1 whitespace-normal break-words text-xs text-slate-600">{formatNiswanLabel(availableSchools.find((school) => String(school._id) === String(schoolId)))}</p>}
           </div>
         ) : (
           <div className="md:col-span-5">
             <label className="block text-xs font-semibold text-slate-700 mb-1">Niswan</label>
-            <input className="w-full border p-2 text-sm rounded bg-gray-50" value={localStorage.getItem("schoolName") || ""} readOnly />
+            <div className="w-full whitespace-normal break-words border p-2 text-sm rounded bg-gray-50" aria-label="Niswan">{user?.schoolName || localStorage.getItem("schoolName") || "-"}</div>
           </div>
         )}
 
@@ -347,7 +400,7 @@ export default function PaymentBatchesList() {
             const paidDate = b.paidDate ? new Date(b.paidDate).toLocaleDateString() : "-";
             const totalAmount = `₹ ${yearBatchAmount(b).toLocaleString("en-IN")}`;
             const niswanLabel =
-              [b?.schoolId?.code, b?.schoolId?.nameEnglish].filter(Boolean).join(" : ") || "-";
+              formatNiswanLabel(b?.schoolId, "-");
 
             return (
               <div key={b._id} className="border-t">
@@ -422,10 +475,6 @@ export default function PaymentBatchesList() {
                   </div>
                 </button>
 
-                <div className="px-3 pb-2 flex items-center gap-2 flex-wrap">
-                  <ViewProof batch={b}/>
-                  <span className="text-xs break-all text-slate-600">{b.proofFileName}</span>
-                </div>
                 {b.isPartialAcademicYear && (
                   <div className="px-3 pb-2 text-xs text-slate-600">
                     Showing selected-year items. Full batch: ₹ {Number(b.totalAmount || 0).toLocaleString("en-IN")}
@@ -437,7 +486,7 @@ export default function PaymentBatchesList() {
                   <div className="p-2 bg-white">
                     <div className="flex flex-wrap items-center gap-y-1 text-xs text-gray-600 mb-2">
                       <span>
-                        Ref: <b>{b.referenceNo || "-"}</b>
+                        Ref: <b>{b.referenceNo || "-"}</b> &nbsp; | &nbsp; Proof: {renderProof(b)}
                       </span>
                       {isHQ && (
                         <span>
