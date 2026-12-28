@@ -1,6 +1,7 @@
 import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import { formatNiswanLabel } from "../../utils/niswanLabel";
-import React, { useEffect, useMemo, useState } from "react";
+import { schoolLookup } from "../../utils/niswanLookup";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import DataTable from "react-data-table-component";
 import { isHqAccountsRole } from "../../auth/roles";
 
@@ -86,11 +87,18 @@ export default function PendingInvoicesNotSentHQ() {
   const [searchText, setSearchText] = useState("");
 
   const [loading, setLoading] = useState(false);
-  const [invoices, setInvoices] = useState([]);
+  const [invoiceRows, setInvoices] = useState([]);
+  const [pendingSchools, setPendingSchools] = useState([]);
+  const searchSequence = useRef(0);
+  const pendingYear = useRef("");
+  const lookup = useMemo(() => schoolLookup(schools), [schools]);
+  const invoices = useMemo(() => invoiceRows.map(row => ({
+    ...row, schoolId: lookup(row.schoolId),
+  })), [invoiceRows, lookup]);
 
   // Load dropdowns
   useEffect(() => {
-    if (!canViewPending) return;
+    if (!canViewPending || !isHQ) return;
     const load = async () => {
       try {
         const years = await getAcademicYearsFromCache();
@@ -121,7 +129,7 @@ export default function PendingInvoicesNotSentHQ() {
   }, [isHQ, canViewPending]);
 
   const runSearch = async () => {
-    if (!canViewPending) return;
+    if (!canViewPending || !isHQ) return;
     const missing = [];
     if (!acYear) missing.push("Academic Year");
     if (!schoolId && !isHQ) missing.push("Niswan");
@@ -131,76 +139,65 @@ export default function PendingInvoicesNotSentHQ() {
       return;
     }
 
+    const request = ++searchSequence.current;
+    const newYear = pendingYear.current !== acYear;
+    // The first response for each year provides the pending-only options.
+    // A single-school response must not replace the other available choices.
+    const scope = newYear ? "ALL" : schoolId;
+    if (newYear) setPendingSchools([]);
+    setInvoices([]);
     setLoading(true);
     try {
-      const res = await fetchPendingInvoicesHQNotSent({ acYear, schoolId });
-      if (!res?.success) {
+      const res = await fetchPendingInvoicesHQNotSent({ acYear, schoolId: scope });
+      if (request !== searchSequence.current) return;
+      if (!res?.success || !Array.isArray(res.invoices)) {
         showSwalAlert("Error", res?.error || "Failed to load", "error");
-        setInvoices([]);
         return;
       }
-      setInvoices(res?.invoices || []);
+      const rows = res.invoices;
+      if (scope === "ALL") {
+        const byId = new Map();
+        for (const row of rows) {
+          const id = getSchoolKey(row);
+          if (id && !byId.has(id)) byId.set(id, row.schoolId);
+        }
+        pendingYear.current = acYear;
+        setPendingSchools([...byId.values()]);
+        if (schoolId !== "ALL" && !byId.has(schoolId)) {
+          setSchoolId("ALL");
+          return;
+        }
+      }
+      setInvoices(schoolId === "ALL" ? rows : rows.filter(row => getSchoolKey(row) === schoolId));
     } catch (e) {
-      console.log(e);
+      if (request !== searchSequence.current) return;
       showSwalAlert("Error", "Failed to load invoices", "error");
-      setInvoices([]);
     } finally {
+      if (request === searchSequence.current) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (canViewPending && isHQ && acYear) runSearch();
+    else {
+      setInvoices([]);
+      setPendingSchools([]);
+      pendingYear.current = "";
       setLoading(false);
     }
-  };
-
-  // auto search when ready
-  useEffect(() => {
-    if (canViewPending && acYear && (isHQ ? true : !!schoolId)) runSearch();
+    return () => { searchSequence.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [acYear, schoolId]);
+  }, [acYear, schoolId, canViewPending, isHQ]);
 
-  // ✅ Safe school key extractor
   const getSchoolKey = (row) => {
-    if (!row?.schoolId) return "";
-    if (typeof row.schoolId === "string") return row.schoolId;
-    if (row.schoolId?._id) return String(row.schoolId._id);
-    return "";
+    if (typeof row?.schoolId === "string") return row.schoolId;
+    return String(row?.schoolId?._id || "");
   };
 
-  // ✅ Pending-only Niswan dropdown list from current result
-  const pendingSchoolOptions = useMemo(() => {
-    const map = new Map();
-
-    for (const row of invoices || []) {
-      const key = getSchoolKey(row);
-      const school = row?.schoolId;
-
-      if (!key || !school || typeof school === "string") continue;
-
-      if (!map.has(key)) {
-        map.set(key, {
-          _id: key,
-          code: school?.code || "",
-          nameEnglish: school?.nameEnglish || "-",
-          address: school?.address,
-          districtStateId: school?.districtStateId,
-          district: school?.district,
-          state: school?.state,
-        });
-      }
-    }
-
-    return Array.from(map.values()).sort((a, b) =>
-      String(a.code || "").localeCompare(String(b.code || ""))
-    );
-  }, [invoices]);
-
-  // ✅ Keep selected school valid when pending list changes
-  useEffect(() => {
-    if (!isHQ) return;
-    if (schoolId === "ALL") return;
-
-    const exists = pendingSchoolOptions.some((s) => String(s._id) === String(schoolId));
-    if (!exists) {
-      setSchoolId("ALL");
-    }
-  }, [pendingSchoolOptions, schoolId, isHQ]);
+  const pendingSchoolOptions = useMemo(() => pendingSchools.map(lookup)
+    .filter(school => school?._id)
+    .sort((a, b) => String(a.code || "").localeCompare(String(b.code || ""))),
+    [pendingSchools, lookup]);
 
   const filteredInvoices = useMemo(() => {
     const q = String(searchText || "").trim().toLowerCase();
