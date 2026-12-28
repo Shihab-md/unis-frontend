@@ -1,3 +1,4 @@
+import { formatNiswanLabel } from "../../utils/niswanLabel";
 import React, { useEffect, useState, useRef } from "react";
 import Swal from "sweetalert2";
 import { getSchoolsFromCache } from '../../utils/SchoolHelper';
@@ -115,10 +116,7 @@ const persistSelectedSchoolContext = (schoolId, schools = []) => {
   const safeSchools = Array.isArray(schools) ? schools : [];
   const school = safeSchools.find((item) => String(item?._id) === normalizedSchoolId);
   if (school) {
-    const districtText = school?.districtStateId
-      ? `, ${school.districtStateId?.district || ""}, ${school.districtStateId?.state || ""}`
-      : "";
-    const schoolName = `${school.code || ""} : ${school.nameEnglish || ""}${districtText}`.trim();
+    const schoolName = formatNiswanLabel(school);
     localStorage.setItem("schoolName", schoolName);
     sessionStorage.setItem("studentSelectedSchoolName", schoolName);
   }
@@ -553,7 +551,7 @@ const Edit = () => {
             refNumber1: academics?.[0]?.refNumber1 || "",
             year1: academics?.[0]?.year1 == null ? "" : String(academics[0].year1),
             status1: academics?.[0]?.status1 || "",
-            fees1: academics?.[0]?.fees1 || "",
+            fees1: academics?.[0]?.fees1 ?? "",
             discount1: academics?.[0]?.discount1 || "",
 
             instituteId2: academics?.[0]?.instituteId2?._id || "",
@@ -561,7 +559,7 @@ const Edit = () => {
             refNumber2: academics?.[0]?.refNumber2 || "",
             year2: academics?.[0]?.year2 || "",
             status2: academics?.[0]?.status2 || "",
-            fees2: academics?.[0]?.fees2 || "",
+            fees2: academics?.[0]?.fees2 ?? "",
             discount2: academics?.[0]?.discount2 || "",
 
             instituteId3: academics?.[0]?.instituteId3?._id || "",
@@ -569,7 +567,7 @@ const Edit = () => {
             refNumber3: academics?.[0]?.refNumber3 || "",
             year3: academics?.[0]?.year3 || "",
             status3: academics?.[0]?.status3 || "",
-            fees3: academics?.[0]?.fees3 || "",
+            fees3: academics?.[0]?.fees3 ?? "",
             discount3: academics?.[0]?.discount3 || "",
 
             instituteId4: academics?.[0]?.instituteId4?._id || "",
@@ -577,7 +575,7 @@ const Edit = () => {
             refNumber4: academics?.[0]?.refNumber4 || "",
             year4: academics?.[0]?.year4 || "",
             status4: academics?.[0]?.status4 || "",
-            fees4: academics?.[0]?.fees4 || "",
+            fees4: academics?.[0]?.fees4 ?? "",
             discount4: academics?.[0]?.discount4 || "",
 
             instituteId5: academics?.[0]?.instituteId5?._id || "",
@@ -585,7 +583,7 @@ const Edit = () => {
             refNumber5: academics?.[0]?.refNumber5 || "",
             year5: academics?.[0]?.year5 || "",
             status5: academics?.[0]?.status5 || "",
-            fees5: academics?.[0]?.fees5 || "",
+            fees5: academics?.[0]?.fees5 ?? "",
             discount5: academics?.[0]?.discount5 || "",
           };
 
@@ -926,7 +924,7 @@ const Edit = () => {
                     <option value=""></option>
                     {schools.map((school) => (
                       <option key={school._id} value={school._id}>
-                        {school.code + " : " + school.nameEnglish}
+                        {formatNiswanLabel(school)}
                       </option>
                     ))}
                   </select>
@@ -1494,10 +1492,12 @@ const Edit = () => {
                 <div className="hidden lg:block flex space-x-3 mb-5" />
 
                 <div className="hidden lg:block flex space-x-3 mb-5" />
+                {["superadmin", "hqadmin"].includes(user?.role) && (
                 <div className="col-span-full rounded border bg-blue-50 p-3 text-sm">
                   <p>{tr("Use Change Student Course to update course assignments and review any fee difference.")}</p>
                   {can(PERMISSIONS.STUDENT_COURSE_CHANGE) ? <Link className="text-blue-700 underline" to={`/dashboard/students/course-change/${id}`}>{tr("Change Student Course")}</Link> : null}
                 </div>
+                )}
                 {/* Academic Year */}
                 <div>
                   <label className="block mt-2 text-xs sm:text-sm font-medium text-slate-500">
@@ -1634,7 +1634,7 @@ const Edit = () => {
                     <input
                       type="number"
                       name="fees1"
-                      value={student?.fees1 || ""}
+                      value={student?.fees1 ?? ""}
                       min="0"
                       onChange={handleChange}
                       onPaste={preventPasteNegative}
@@ -1829,7 +1829,7 @@ const Edit = () => {
                       <input
                         type="number"
                         name="fees4"
-                        value={student?.fees4 || ""}
+                        value={student?.fees4 ?? ""}
                         min="0"
                         onPaste={preventPasteNegative}
                         onKeyPress={preventMinus}
@@ -1910,7 +1910,7 @@ const Edit = () => {
                       <input
                         type="number"
                         name="fees2"
-                        value={student?.fees2 || ""}
+                        value={student?.fees2 ?? ""}
                         min="0"
                         onPaste={preventPasteNegative}
                         onKeyPress={preventMinus}
@@ -2010,7 +2010,7 @@ const Edit = () => {
                         <input
                           type="number"
                           name="fees3"
-                          value={student?.fees3 || ""}
+                          value={student?.fees3 ?? ""}
                           min="0"
                           onPaste={preventPasteNegative}
                           onKeyPress={preventMinus}
@@ -2092,7 +2092,7 @@ const Edit = () => {
                       <input
                         type="number"
                         name="fees5"
-                        value={student?.fees5 || ""}
+                        value={student?.fees5 ?? ""}
                         min="0"
                         onPaste={preventPasteNegative}
                         onKeyPress={preventMinus}

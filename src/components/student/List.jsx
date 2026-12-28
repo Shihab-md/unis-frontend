@@ -1,3 +1,4 @@
+import { formatNiswanLabel } from "../../utils/niswanLabel";
 import { useFilterLookups } from '../../utils/useFilterLookups';
 import renderLookupFilterButton from '../common/renderLookupFilterButton';
 import { yearText } from "../../i18n/enrollmentText";
@@ -266,7 +267,7 @@ const List = () => {
       <Select
         options={
           options.filter(option => option.active === 'Active').map((option) => ({
-            value: option._id, label: option.code + " : " + option.nameEnglish
+            value: option._id, label: formatNiswanLabel(option)
           }))
         }
         selectedValues={selectedOptions}
@@ -865,7 +866,7 @@ const List = () => {
                 //options={schools.filter((school) => school.active === 'Active')
                 options={schools
                   .map(option => ({
-                    value: option._id, label: option.code + " : " + option.nameEnglish
+                    value: option._id, label: formatNiswanLabel(option)
                   }))}
                 onChange={(selectedOption) => {
                   selectedOptionInSwal = selectedOption;
@@ -883,22 +884,16 @@ const List = () => {
           },
         });
 
-        console.log("schId : " + schId);
+
         if (schId) {
           setSchId(schId);
           schoolId = schId;
           localStorage.setItem('schoolId', schoolId);
-          console.log(schoolId);
 
-          schoolName = schools.filter(school => school._id === schoolId)
-            .map((sch) => {
-              const district = sch?.districtStateId?.district || "";
-              const state = sch?.districtStateId?.state || "";
-              const location = [district, state].filter(Boolean).join(", ");
-              return `${sch?.code || ""} : ${sch?.nameEnglish || ""}${location ? `, ${location}` : ""}`;
-            });
+
+          schoolName = formatNiswanLabel(schools.find(school => school._id === schoolId));
           localStorage.setItem('schoolName', schoolName);
-          console.log(schoolName);
+
         }
       } else {
         schoolId = localStorage.getItem('schoolId');

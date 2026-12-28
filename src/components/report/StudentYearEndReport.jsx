@@ -1,3 +1,4 @@
+import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import ReportsBreadcrumbs from "./ReportsBreadcrumbs";
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
@@ -175,7 +176,7 @@ function YearEndReport() {
         {(meta.academicYears || []).filter((year) => !year.isActive).map((year) => <option key={year._id} value={year._id}>{year.label}</option>)}
       </select></label>
       {select("supervisorId", "Supervisor", (meta.supervisors || []).map((item) => ({ value: item._id, label: [item.code, item.name].filter(Boolean).join(" : ") })))}
-      {select("schoolId", "Niswan", (meta.schools || []).map((item) => ({ value: item._id, label: `${item.code} : ${item.name}` })))}
+      <label className="block text-sm"><span className="mb-1 block font-medium">{t("Niswan")}</span><SearchableNiswanSelect schools={meta.schools} aria-label={t("Niswan")} className="w-full rounded border border-slate-300 bg-white p-2" value={filters.schoolId} onChange={(event) => updateFilter("schoolId", event.target.value)}><option value="">{t("All")}</option>{(meta.schools || []).map((item) => <option key={item._id} value={item._id}>{`${item.code} : ${item.name}`}</option>)}</SearchableNiswanSelect></label>
       {select("courseId", "Course", (meta.courses || []).map((item) => ({ value: item._id, label: item.name })))}
       {select("status", "Status", statuses.map((status) => ({ value: status, label: t(yearEndStatusText[status]) })))}
       <button type="button" className="self-end rounded border p-2 font-semibold" onClick={() => changeFilters({ ...initialFilters })}>{t("Reset Filters")}</button>
