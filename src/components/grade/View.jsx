@@ -1,11 +1,15 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { FaRegTimesCircle } from "react-icons/fa";
 import { fetchGrade } from "../../api/gradeApi";
 import ViewCard from "../dashboard/ViewCard";
 import { checkAuth, getSpinner, handleRightClickAndFullScreen, showSwalAlert } from "../../utils/CommonHelper";
 
+import { useDesktopProfile } from "../dashboard/profileDisplay";
+import { GradeDesktop } from "../dashboard/DesktopMasters";
+
 const View = () => {
+  const desktop = useDesktopProfile();
   const { id } = useParams();
   const navigate = useNavigate();
   const [grade, setGrade] = useState(null);
@@ -31,6 +35,8 @@ const View = () => {
   }, [id, navigate]);
 
   if (!grade) return getSpinner();
+
+  if (desktop && grade) return <GradeDesktop grade={grade} />;
 
   return (
     <div className="max-w-3xl mx-auto mt-2 p-8 shadow-lg border">

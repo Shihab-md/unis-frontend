@@ -1,5 +1,5 @@
 import axios from "axios";
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { getBaseUrl, handleRightClickAndFullScreen, getSpinner, checkAuth, showSwalAlert } from '../../utils/CommonHelper';
 import { useParams, useNavigate, Link } from "react-router-dom";
 import ViewCard from "../dashboard/ViewCard";
@@ -7,7 +7,11 @@ import {
   FaRegTimesCircle
 } from "react-icons/fa";
 
+import { useDesktopProfile } from "../dashboard/profileDisplay";
+import { InstituteDesktop } from "../dashboard/DesktopMasters";
+
 const View = () => {
+  const desktop = useDesktopProfile();
 
   // To prevent right-click AND For FULL screen view.
   useEffect(() => {
@@ -49,6 +53,8 @@ const View = () => {
 
     fetchInstitute();
   }, []);
+  if (desktop && institute) return <InstituteDesktop institute={institute} />;
+
   return (
     <>
       {institute ? (

@@ -1,5 +1,5 @@
 import axios from "axios";
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import {
   getBaseUrl,
@@ -11,7 +11,11 @@ import {
 import ViewCard from "../dashboard/ViewCard";
 import { FaRegTimesCircle } from "react-icons/fa";
 
+import { useDesktopProfile } from "../dashboard/profileDisplay";
+import { TemplateDesktop } from "../dashboard/DesktopMasters";
+
 const View = () => {
+  const desktop = useDesktopProfile();
   useEffect(() => {
     handleRightClickAndFullScreen();
   }, []);
@@ -75,6 +79,73 @@ const View = () => {
     return isPdf ? `template_${template._id}.pdf` : `template_${template._id}.jpg`;
   }, [template, isPdf]);
 
+  const previewDialog = show && (
+    <div
+      className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4"
+      onClick={handleHideDialog}
+      title="Click outside to Close"
+    >
+      <div
+        className="bg-white rounded-lg shadow-2xl max-w-[95vw] max-h-[95vh] overflow-auto p-3"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {isPdf ? (
+          <div className="w-[90vw] max-w-5xl">
+            <iframe
+              title="Template PDF Preview"
+              src={fileUrl}
+              className="w-full h-[80vh] border shadow-lg rounded-lg bg-white"
+            />
+            <div className="mt-3 flex justify-end gap-3">
+              <a
+                href={rawFileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
+              >
+                Open PDF
+              </a>
+              <a
+                href={rawFileUrl}
+                download={downloadName}
+                className="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              >
+                Download PDF
+              </a>
+            </div>
+          </div>
+        ) : (
+          <div className="max-w-[90vw]">
+            <img
+              className="max-w-[90vw] max-h-[80vh] object-contain border shadow-lg rounded-lg"
+              src={fileUrl}
+              alt="Template Preview"
+            />
+            <div className="mt-3 flex justify-end">
+              <a
+                href={rawFileUrl || "/template.jpg"}
+                download={downloadName}
+                className="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              >
+                Download Image
+              </a>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  if (desktop && template) {
+    return (
+      <>
+        <TemplateDesktop template={template} isPdf={isPdf} fileUrl={fileUrl} rawFileUrl={rawFileUrl}
+          downloadName={downloadName} onPreview={handleShowDialog} />
+        {previewDialog}
+      </>
+    );
+  }
+
   return (
     <>
       {template ? (
@@ -90,62 +161,7 @@ const View = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-1 gap-6">
             <div className="py-2 px-4 border mt-5 mb-1 items-center justify-center rounded-lg shadow-lg bg-white">
-              {show && (
-                <div
-                  className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4"
-                  onClick={handleHideDialog}
-                  title="Click outside to Close"
-                >
-                  <div
-                    className="bg-white rounded-lg shadow-2xl max-w-[95vw] max-h-[95vh] overflow-auto p-3"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {isPdf ? (
-                      <div className="w-[90vw] max-w-5xl">
-                        <iframe
-                          title="Template PDF Preview"
-                          src={fileUrl}
-                          className="w-full h-[80vh] border shadow-lg rounded-lg bg-white"
-                        />
-                        <div className="mt-3 flex justify-end gap-3">
-                          <a
-                            href={rawFileUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="rounded bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
-                          >
-                            Open PDF
-                          </a>
-                          <a
-                            href={rawFileUrl}
-                            download={downloadName}
-                            className="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-                          >
-                            Download PDF
-                          </a>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="max-w-[90vw]">
-                        <img
-                          className="max-w-[90vw] max-h-[80vh] object-contain border shadow-lg rounded-lg"
-                          src={fileUrl}
-                          alt="Template Preview"
-                        />
-                        <div className="mt-3 flex justify-end">
-                          <a
-                            href={rawFileUrl || "/template.jpg"}
-                            download={downloadName}
-                            className="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-                          >
-                            Download Image
-                          </a>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
+              {previewDialog}
 
               <div
                 className="flex mt-2 space-x-3 mb-3 items-center justify-center"
