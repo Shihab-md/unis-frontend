@@ -1,3 +1,4 @@
+import { formatAge, formatWorkingExperience } from "../../utils/supervisorProfileUtils";
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { useNavigate, useParams, Link } from "react-router-dom";
@@ -12,7 +13,6 @@ import {
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import { getBusinessTodayDate } from "../../utils/dateRules";
-import { formatAge, formatWorkingExperience } from "../../utils/supervisorProfileUtils";
 import { AutoText, useLanguage } from '../../i18n/LanguageContext';
 
 const Edit = () => {
