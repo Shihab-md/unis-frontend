@@ -1,3 +1,4 @@
+import { ViewProof } from "./PaymentProof";
 import { formatNiswanLabel } from "../../utils/niswanLabel";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -141,7 +142,7 @@ export default function BatchApprovals() {
       showSwalAlert("Error!", "You do not have permission to approve payment batches.", "error");
       return;
     }
-    if (!selectedBatch) return;
+    if (!selectedBatch || details?.batch?._id!==selectedBatch._id || processing) return;
 
     setProcessing(true);
     try {
@@ -170,7 +171,7 @@ export default function BatchApprovals() {
       showSwalAlert("Error!", "You do not have permission to reject payment batches.", "error");
       return;
     }
-    if (!selectedBatch) return;
+    if (!selectedBatch || details?.batch?._id!==selectedBatch._id || processing) return;
 
     const reason = window.prompt("Reject reason?");
     if (!reason) return;
@@ -191,13 +192,6 @@ export default function BatchApprovals() {
     } finally {
       setProcessing(false);
     }
-  };
-
-  const getProofLinks = (b) => {
-    const view = b?.proofDriveViewUrl || b?.proofUrl || "";
-    const download = b?.proofDriveDownloadUrl || "";
-    const name = b?.proofFileName || "";
-    return { view, download, name };
   };
 
   const clearFilters = () => {
@@ -361,25 +355,8 @@ export default function BatchApprovals() {
               <div className="mb-2"><b>Ref # :</b> {batchInfo?.referenceNo || "-"}</div>
 
               <div className="mb-2">
-                <b>Proof :</b>{" "}
-                {(() => {
-                  const { view, name } = getProofLinks(batchInfo);
-                  if (!view) return <span className="text-gray-400 font-bold">-</span>;
-
-                  return (
-                    <>
-                      <a
-                        className="text-blue-700 underline font-bold"
-                        href={view}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        View
-                      </a>
-                      {name ? <span className="text-[11px] text-gray-500"> ({name})</span> : null}
-                    </>
-                  );
-                })()}
+                <ViewProof key={batchInfo?._id} batch={batchInfo}/>
+                <span className="ml-2 text-xs break-all">{batchInfo?.proofFileName}</span>
               </div>
 
               <div className="mb-2 whitespace-normal [overflow-wrap:anywhere]">

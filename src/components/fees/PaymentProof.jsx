@@ -3,7 +3,7 @@ import {createPortal} from "react-dom";
 import axios from "axios";
 import {getBaseUrl} from "../../utils/CommonHelper";
 import {useLanguage} from "../../i18n/LanguageContext";
-import {MAX,makeProof,proofText,uploadProof,fetchProof,hasProof,viewerHtml} from "./proofClient";
+import {MAX,makeProof,proofText,uploadProof,fetchProof,hasProof,viewerHtml,proofFailure} from "./proofClient";
 
 const action="rounded-md border border-teal-700 bg-white px-3 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-60";
 const auth=()=>({Authorization:"Bearer "+localStorage.getItem("token")});
@@ -40,7 +40,7 @@ function Preview({file,batch,close}){
       {headers:auth(),timeout:60000,signal:controller.signal})).data;
     Promise.all([import("./proofRenderer.mjs"),file || fetchProof(get,batch._id)])
       .then(([renderer,selected])=>{if(live)setHtml(viewerHtml(renderer.default,selected,t[14]));})
-      .catch(()=>{if(live)setError(true)});
+      .catch(e=>{if(live)setError(proofFailure(e,t,t[4],t[14]))});
     return ()=>{live=false;controller.abort()};
   },[file,batch?._id,t]);
   return <Overlay title={t[1]} close={close} wide={wide}>
@@ -49,7 +49,7 @@ function Preview({file,batch,close}){
       <button type="button" className={action} onClick={()=>setWide(!wide)}>{wide?t[8]:t[7]}</button>
       <button type="button" className={action} onClick={close}>{t[6]}</button>
     </div>
-    {error?<p role="alert">{t[14]}</p>:html?<iframe title={t[1]} sandbox="allow-scripts" referrerPolicy="no-referrer"
+    {error?<p role="alert">{error}</p>:html?<iframe title={t[1]} sandbox="allow-scripts" referrerPolicy="no-referrer"
       className="w-full border" style={{height:wide?"calc(100dvh - 92px)":"68dvh"}} srcDoc={html}/>:<p aria-live="polite">…</p>}
   </Overlay>;
 }

@@ -49,3 +49,19 @@ export function viewerHtml(script,file,message){
     '<body><nav><button id="less">−</button><span id="scale">100%</span><button id="more">+</button></nav><main id="pages">…</main><script>'+
     script.replace(/<\/script/gi,"<\\/script")+'\nwindow.renderProof('+JSON.stringify(file.mime)+',"'+file.data+'",'+JSON.stringify(message)+');</script></body></html>';
 }
+
+// Only identify a permission denial when the API actually returned HTTP 403.
+const accessMessages = {
+  en: "Access denied. Ask HQ to check your Accounts permissions and Niswan assignment.",
+  ta: "அணுகல் மறுக்கப்பட்டது. உங்கள் கணக்கு அனுமதிகளையும் நிஸ்வான் ஒதுக்கீட்டையும் சரிபார்க்க தலைமை அலுவலகத்தைத் தொடர்பு கொள்ளவும்.",
+  ur: "رسائی مسترد کر دی گئی۔ اکاؤنٹس کی اجازتوں اور نسوان کی تفویض کی جانچ کے لیے ہیڈ آفس سے رابطہ کریں۔",
+  ar: "تم رفض الوصول. اطلب من المقر الرئيسي التحقق من صلاحيات الحسابات وربطك بالمدرسة.",
+  ml: "പ്രവേശനം നിഷേധിച്ചു. അക്കൗണ്ട്സ് അനുമതികളും നിസ്വാൻ ചുമതലയും പരിശോധിക്കാൻ ആസ്ഥാനവുമായി ബന്ധപ്പെടുക.",
+  kn: "ಪ್ರವೇಶ ನಿರಾಕರಿಸಲಾಗಿದೆ. ಖಾತೆಗಳ ಅನುಮತಿಗಳು ಮತ್ತು ನಿಸ್ವಾನ್ ನಿಯೋಜನೆಯನ್ನು ಪರಿಶೀಲಿಸಲು ಮುಖ್ಯ ಕಚೇರಿಯನ್ನು ಸಂಪರ್ಕಿಸಿ.",
+  te: "ప్రవేశం నిరాకరించబడింది. ఖాతాల అనుమతులను, నిస్వాన్ కేటాయింపును తనిఖీ చేయడానికి ప్రధాన కార్యాలయాన్ని సంప్రదించండి.",
+};
+export function proofFailure(error, text, stage, fallback) {
+  if (error?.response?.status !== 403) return fallback;
+  const language = Object.keys(labels).find(key => labels[key] === text);
+  return stage + " (403): " + (accessMessages[language] || accessMessages.en);
+}

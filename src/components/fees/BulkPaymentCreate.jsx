@@ -2,7 +2,8 @@ import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import { formatNiswanLabel } from "../../utils/niswanLabel";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { fetchDueInvoices, createPaymentBatch } from "../../api/feesApi.js";
-import { uploadPaymentProofToDrive } from "../../api/integrationsApi.js";
+import { proofFailure } from "./proofClient";
+import { ProofPicker, ConfirmProof, useProofText, uploadSelected } from "./PaymentProof";
 import { getAcademicYearsFromCache } from "../../utils/AcademicYearHelper";
 import { getSchoolsFromCache } from "../../utils/SchoolHelper";
 import { showSwalAlert, LinkIcon, getFormattedDate } from "../../utils/CommonHelper";
@@ -28,12 +29,10 @@ export default function BulkPaymentCreate() {
   const [mode, setMode] = useState("bank");
   const [referenceNo, setReferenceNo] = useState("");
 
-  // legacy (kept)
-  const [proofUrl, setProofUrl] = useState("");
-
-  // ✅ NEW: drive proof object
-  const [proofDrive, setProofDrive] = useState(null); // { fileId, fileName, viewUrl, downloadUrl }
-
+  const [proof,setProof]=useState(null);
+  const [review,setReview]=useState(null);
+  const submitting=useRef(false);
+  const t=useProofText();
   const [processing, setProcessing] = useState(false);
   const [uploadingProof, setUploadingProof] = useState(false);
 
@@ -270,7 +269,7 @@ export default function BulkPaymentCreate() {
     }));
   };
 
-  const proofAttached = !!(proofDrive?.viewUrl || proofUrl);
+  const proofAttached = Boolean(proof);
 
   const clearFilters = () => {
     setFilterInvoiceNo("");
@@ -319,24 +318,27 @@ export default function BulkPaymentCreate() {
       return;
     }
 
+    const school = schools.find(x=>x._id===schoolId);
+    const schoolName = school ? formatNiswanLabel(school, "Niswan")
+      : localStorage.getItem("schoolName") || user?.schoolId?.nameEnglish || schoolId;
+    const years = [...new Set(items.map(x=>x.acYear?.acYear ||
+      academicYears.find(y=>y._id===x.acYear)?.acYear || "–"))].join(", ");
+    setReview({file:proof,school:schoolName,schoolId,acYear:selectedAcYear,years,mode,referenceNo,items});
+  };
+
+  const confirmBatch = async () => {
+    if(!canSubmitBatch || submitting.current || !review || review.file!==proof ||
+       schoolId!==review.schoolId || selectedAcYear!==review.acYear)return;
+    submitting.current=true;
+    let stage=t[0];
     setProcessing(true);
     try {
-      const payload = {
-        schoolId,
-        acYear: selectedAcYear,
-        mode,
-        referenceNo,
-        proofUrl,
-
-        // ✅ NEW: send drive proof fields
-        proofDriveFileId: proofDrive?.fileId || "",
-        proofDriveViewUrl: proofDrive?.viewUrl || "",
-        proofDriveDownloadUrl: proofDrive?.downloadUrl || "",
-        proofFileName: proofDrive?.fileName || "",
-
-        items,
-      };
-
+      setUploadingProof(true);
+      const proofDriveFileId=await uploadSelected(schoolId,review.file);
+      setUploadingProof(false);
+      const {items,mode,referenceNo,acYear}=review;
+      const payload={schoolId,acYear,mode,referenceNo,items,proofDriveFileId};
+      stage=t[19];
       const resp = await createPaymentBatch(payload);
 
       if (!resp?.success) {
@@ -349,15 +351,16 @@ export default function BulkPaymentCreate() {
         );
         setSelected({});
         setReferenceNo("");
-        setProofUrl("");
-        setProofDrive(null);
+        setProof(null);
 
         showSwalAlert("Success!", `Batch created: ${resp.batchNo}`, "success");
       }
     } catch (e) {
-      console.log(e);
-      showSwalAlert("Error!", "Failed to create batch", "error");
+      showSwalAlert("Error!", proofFailure(e,t,stage,t[25]), "error");
     } finally {
+      submitting.current=false;
+      setUploadingProof(false);
+      setReview(null);
       setProcessing(false);
     }
   };
@@ -399,8 +402,8 @@ export default function BulkPaymentCreate() {
               setSchoolId(event.target.value);
               setSelected({});
               setInvoices([]);
-              setProofUrl("");
-              setProofDrive(null);
+              setProof(null);
+              setReview(null);
             }}
           >
             <option value="">Search by Niswan code, name or address</option>
@@ -451,86 +454,11 @@ export default function BulkPaymentCreate() {
           />
         </div>
 
-        {/* Proof upload card */}
-        <div className="col-span-12 md:col-span-4 relative overflow-hidden rounded-md border border-white/80 bg-gradient-to-br from-emerald-500 to-teal-500 p-4 text-white shadow-lg hover:shadow-2xl transition hover:-translate-y-0.5">
-          <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-white/25 blur-2xl" />
-
-          <div className="flex items-center justify-between mb-2">
-            <label className="block text-[11px] font-semibold text-white/90">
-              Attach Proof <span className="text-yellow-200 font-bold">*</span>
-            </label>
-
-            <div className="text-[11px] text-white/85">
-              (Allowed: jpg/png/pdf • Max: 2MB)
-            </div>
-          </div>
-
-          <input
-            type="file"
-            accept=".jpg,.jpeg,.png,.pdf"
-            disabled={uploadingProof || !canSubmitBatch}
-            className="block w-full text-xs text-white file:mr-3 file:rounded file:border-0 file:bg-white/25 file:px-3 file:py-2 file:text-white file:font-bold hover:file:bg-white/35 disabled:opacity-60"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-
-              const ok = ["image/jpeg", "image/png", "application/pdf"].includes(f.type);
-              if (!ok) {
-                showSwalAlert("Error!", "Only jpg/png/pdf allowed", "error");
-                return;
-              }
-              if (f.size > 2 * 1024 * 1024) {
-                showSwalAlert("Error!", "Max file size is 2MB", "error");
-                return;
-              }
-
-              try {
-                setUploadingProof(true);
-
-                const up = await uploadPaymentProofToDrive(f);
-                if (!up?.success) {
-                  showSwalAlert("Error!", up?.error || "Proof upload failed", "error");
-                  return;
-                }
-
-                setProofDrive({
-                  fileId: up.fileId,
-                  fileName: up.fileName,
-                  viewUrl: up.viewUrl,
-                  downloadUrl: up.downloadUrl,
-                });
-
-                setProofUrl("");
-                showSwalAlert("Uploaded", "Proof uploaded to Google Drive", "success");
-              } catch (err) {
-                console.log(err);
-                showSwalAlert("Error!", err?.message || "Proof upload failed", "error");
-              } finally {
-                setUploadingProof(false);
-                e.target.value = "";
-              }
-            }}
-          />
-
-          {uploadingProof ? (
-            <div className="text-xs mt-2 font-bold text-white/90">Uploading…</div>
-          ) : proofDrive?.viewUrl ? (
-            <div className="text-xs mt-2">
-              <span className="font-bold text-white/90">Proof:</span>{" "}
-              <a className="underline font-bold" href={proofDrive.viewUrl} target="_blank" rel="noreferrer">
-                View
-              </a>
-              {proofDrive?.fileName ? (
-                <span className="text-[11px] text-white/80"> ({proofDrive.fileName})</span>
-              ) : null}
-            </div>
-          ) : proofUrl ? (
-            <div className="text-xs mt-2 font-bold text-white/90">Proof: {proofUrl}</div>
-          ) : (
-            <div className="text-xs mt-2 font-bold text-yellow-100">Proof not attached</div>
-          )}
-        </div>
+        <ProofPicker key={schoolId+selectedAcYear} file={proof} setFile={setProof}
+          disabled={!canSubmitBatch || processing || !schoolId || !selectedAcYear}/>
       </div>
+      {review && <ConfirmProof review={review} busy={processing} uploading={uploadingProof}
+        close={()=>setReview(null)} confirm={confirmBatch}/>}
 
       <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="font-semibold">
@@ -743,7 +671,7 @@ export default function BulkPaymentCreate() {
               : ""
         }
       >
-        {uploadingProof ? "Uploading Proof..." : processing ? "Submitting..." : "Submit Batch to HQ"}
+        {uploadingProof ? t[15] : processing ? t[16] : t[19]}
       </button>
 
       {/* ✅ Filter Popup */}
