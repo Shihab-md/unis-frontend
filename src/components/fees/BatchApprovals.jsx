@@ -1,4 +1,4 @@
-import { ViewProof } from "./PaymentProof";
+import { formatNiswanLabel } from "../../utils/niswanLabel";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   fetchPendingBatches,
@@ -6,9 +6,66 @@ import {
   approveBatch,
   rejectBatch,
 } from "../../api/feesApi.js";
-import { showSwalAlert, LinkIcon } from "../../utils/CommonHelper";
+import axios from "axios";
+import { getBaseUrl, showSwalAlert, LinkIcon } from "../../utils/CommonHelper";
 import { useAuth } from "../../context/AuthContext";
 import { PERMISSIONS } from "../../auth/permissions";
+
+const schoolKey = (school) =>
+  typeof school === "string" ? school.trim() : String(school?._id || "").trim();
+
+const field = (...values) => values.find((v) =>
+  typeof v === "string" && v.trim() && !/^(?:[-–—]+|null|undefined)$/i.test(v.trim())
+) || "";
+
+// Only combine school fields for the same batch. Never use student addresses.
+function approvalSchool(list, detail, directory) {
+  const id = schoolKey(detail) || schoolKey(list);
+  const cached = id && directory?.get(id);
+  const sources = [detail, list, cached].filter(s => s && typeof s === "object");
+  const pick = (read) => field(...sources.map(read));
+  return {
+    code: pick(s => s.code),
+    nameEnglish: pick(s => field(s.nameEnglish, s.name)),
+    address: pick(s => s.address),
+    district: pick(s => field(s.districtStateId?.district, s.district)),
+    state: pick(s => field(s.districtStateId?.state, s.state)),
+  };
+}
+
+function needsDirectory(school) {
+  return schoolKey(school) && Object.values(approvalSchool(school)).some(v => !v);
+}
+
+function useApprovalDirectory(enabled) {
+  const [directory, setDirectory] = useState(null);
+  useEffect(() => {
+    if (!enabled || directory) return;
+    const controller = new AbortController();
+    const loadSchools = async () => {
+      const byId = new Map();
+      try {
+        const base = await getBaseUrl();
+        const { data } = await axios.get(base + "school/fromCache/", {
+          headers: { Authorization: "Bearer " + localStorage.getItem("token") },
+          signal: controller.signal,
+          timeout: 10000,
+        });
+        if (data?.success && Array.isArray(data.schools)) {
+          for (const school of data.schools) {
+            if (school?._id) byId.set(schoolKey(school), school);
+          }
+        }
+      } catch {
+        // An optional lookup must not prevent review of the available batch data.
+      }
+      if (!controller.signal.aborted) setDirectory(byId);
+    };
+    loadSchools();
+    return () => controller.abort();
+  }, [enabled, directory]);
+  return directory;
+}
 
 export default function BatchApprovals() {
   const { can } = useAuth();
@@ -53,23 +110,29 @@ export default function BatchApprovals() {
 
   const request = React.useRef(0);
   const openBatch = async (b) => {
-    if(processing)return;
-    const seq=++request.current;
+    if (processing) return;
+    const seq = ++request.current;
     setSelectedBatch(b);
     setDetails(null);
-
+    setDetailLoading(true);
     try {
-      setDetailLoading(true);
       const d = await fetchBatchDetails(b._id);
-      if(seq!==request.current)return;
-      if(d?.batch?._id!==b._id)throw Error("Batch mismatch");
+      if (seq !== request.current) return;
+      if (d?.batch?._id !== b._id) throw Error("Batch mismatch");
+      const listSchool = b.schoolId;
+      const detailSchool = d.batch.schoolId;
+      const listId = schoolKey(listSchool);
+      const detailId = schoolKey(detailSchool);
+      if (listId && detailId && listId !== detailId) throw Error("School mismatch");
+      if ((!listId || !detailId) && field(listSchool?.code) && field(detailSchool?.code)
+          && listSchool.code.trim() !== detailSchool.code.trim()) throw Error("School mismatch");
       setDetails(d);
     } catch {
-      if(seq!==request.current)return;
+      if (seq !== request.current) return;
       setSelectedBatch(null);
       showSwalAlert("Error!", "Failed to load batch details", "error");
     } finally {
-      if(seq===request.current)setDetailLoading(false);
+      if (seq === request.current) setDetailLoading(false);
     }
   };
 
@@ -78,7 +141,7 @@ export default function BatchApprovals() {
       showSwalAlert("Error!", "You do not have permission to approve payment batches.", "error");
       return;
     }
-    if (!selectedBatch || details?.batch?._id!==selectedBatch._id || processing) return;
+    if (!selectedBatch) return;
 
     setProcessing(true);
     try {
@@ -107,7 +170,7 @@ export default function BatchApprovals() {
       showSwalAlert("Error!", "You do not have permission to reject payment batches.", "error");
       return;
     }
-    if (!selectedBatch || details?.batch?._id!==selectedBatch._id || processing) return;
+    if (!selectedBatch) return;
 
     const reason = window.prompt("Reject reason?");
     if (!reason) return;
@@ -128,6 +191,13 @@ export default function BatchApprovals() {
     } finally {
       setProcessing(false);
     }
+  };
+
+  const getProofLinks = (b) => {
+    const view = b?.proofDriveViewUrl || b?.proofUrl || "";
+    const download = b?.proofDriveDownloadUrl || "";
+    const name = b?.proofFileName || "";
+    return { view, download, name };
   };
 
   const clearFilters = () => {
@@ -154,6 +224,13 @@ export default function BatchApprovals() {
     filterPaidDate,
   ]);
 
+  const incompleteList = useMemo(() => batches.some(b => needsDirectory(b?.schoolId)), [batches]);
+  const directory = useApprovalDirectory(canView && (incompleteList ||
+    (!selectedBatch?.schoolId && Boolean(needsDirectory(details?.batch?.schoolId)))));
+  const niswanLabel = formatNiswanLabel(
+    approvalSchool(selectedBatch?.schoolId, details?.batch?.schoolId, directory), "-"
+  );
+
   const filteredBatches = useMemo(() => {
     const batchNo = filterBatchNo.trim().toLowerCase();
     const academicYear = filterAcademicYear.trim().toLowerCase();
@@ -165,7 +242,7 @@ export default function BatchApprovals() {
       const rowBatchNo = String(b?.batchNo || "").toLowerCase();
       const rowAcademicYear = String(b?.acYear?.acYear || b?.acYear || "").toLowerCase();
       const rowNiswan = String(
-        `${b?.schoolId?.nameEnglish || ""} ${b?.schoolId?.districtStateId?.district || ""} ${b?.schoolId?.districtStateId?.state || ""}`
+        formatNiswanLabel(approvalSchool(b?.schoolId, null, directory))
       ).toLowerCase();
       const rowMode = String(b?.mode || "").toLowerCase();
       const rowPaidDate = b?.paidDate
@@ -180,7 +257,7 @@ export default function BatchApprovals() {
         (!paidDate || rowPaidDate.includes(paidDate))
       );
     });
-  }, [batches, filterBatchNo, filterAcademicYear, filterNiswan, filterMode, filterPaidDate]);
+  }, [batches, directory, filterBatchNo, filterAcademicYear, filterNiswan, filterMode, filterPaidDate]);
 
   const batchInfo = details?.batch || selectedBatch;
   const groupedItems = Array.isArray(details?.items) ? details.items : [];
@@ -284,15 +361,29 @@ export default function BatchApprovals() {
               <div className="mb-2"><b>Ref # :</b> {batchInfo?.referenceNo || "-"}</div>
 
               <div className="mb-2">
-                <ViewProof key={batchInfo?._id} batch={batchInfo}/>
-                <span className="ml-2 text-xs break-all">{batchInfo?.proofFileName}</span>
+                <b>Proof :</b>{" "}
+                {(() => {
+                  const { view, name } = getProofLinks(batchInfo);
+                  if (!view) return <span className="text-gray-400 font-bold">-</span>;
+
+                  return (
+                    <>
+                      <a
+                        className="text-blue-700 underline font-bold"
+                        href={view}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        View
+                      </a>
+                      {name ? <span className="text-[11px] text-gray-500"> ({name})</span> : null}
+                    </>
+                  );
+                })()}
               </div>
 
-              <div className="mb-2">
-                <b>Niswan :</b>{" "}
-                {batchInfo?.schoolId
-                  ? `${batchInfo.schoolId.nameEnglish || "-"}, ${batchInfo.schoolId?.districtStateId?.district || "-"}, ${batchInfo.schoolId?.districtStateId?.state || "-"}`
-                  : "-"}
+              <div className="mb-2 whitespace-normal [overflow-wrap:anywhere]">
+                <b>Niswan :</b>{" "}<bdi>{niswanLabel}</bdi>
               </div>
 
               {groupedItems.length > 0 && (

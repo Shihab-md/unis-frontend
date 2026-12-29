@@ -9,6 +9,8 @@ import {
   getFormattedDate,
   showSwalAlert,
 } from "../../utils/CommonHelper";
+import { useDesktopProfile } from "../dashboard/profileDisplay";
+import { StudentDesktop } from "../dashboard/DesktopProfiles";
 import ViewCard from "../dashboard/ViewCard";
 import { AcademicDetailsCard, columnsSelectForAcademic } from "../../utils/StudentHelper";
 import DataTable from "react-data-table-component";
@@ -18,6 +20,7 @@ import { AutoText, useLanguage } from "../../i18n/LanguageContext";
 import { formatCompactAge, formatCompactDuration } from "../../utils/studentProfileUtils";
 
 const View = () => {
+  const desktop = useDesktopProfile();
   const { tr, direction, fontFamily } = useLanguage();
   useEffect(() => {
     handleRightClickAndFullScreen();
@@ -103,142 +106,148 @@ const View = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-1 gap-6">
               <div className="py-2 px-4 border mt-5 mb-1 items-center justify-center rounded-lg shadow-lg bg-white">
-                <div className="flex mt-2 space-x-3 mb-1 items-center justify-center">
-                  <img
-                    className="size-40 border mt-3 items-center justify-center rounded-lg shadow-lg hover:-translate-y-0.5"
-                    src={
-                      student?.userId?.profileImage && student.userId.profileImage !== ""
-                        ? `${student.userId.profileImage}?${new Date().getTime()}`
-                        : "/avatar.png"
-                    }
-                    alt="Student"
-                  />
-                </div>
+                {!desktop && (
+                  <div className="flex mt-2 space-x-3 mb-1 items-center justify-center">
+                    <img
+                      className="size-40 border mt-3 items-center justify-center rounded-lg shadow-lg hover:-translate-y-0.5"
+                      src={
+                        student?.userId?.profileImage && student.userId.profileImage !== ""
+                          ? `${student.userId.profileImage}?${new Date().getTime()}`
+                          : "/avatar.png"
+                      }
+                      alt="Student"
+                    />
+                  </div>
+                )}
 
                 <div className="md:p-2">
-                  <div className="flex space-x-3 mb-5" />
+                  {desktop ? <StudentDesktop student={student} /> : (
+                    <>
+                      <div className="flex space-x-3 mb-5" />
 
-                  <div className="border-2">
-                    <ViewCard type="title" text="Niswan Name (English)" />
-                    <ViewCard
-                      type="data"
-                      text={
-                        student?.schoolId?.nameEnglish
-                          ? `${student.schoolId.code} : ${student.schoolId.nameEnglish}`
-                          : ""
-                      }
-                    />
-                  </div>
+                      <div className="border-2">
+                        <ViewCard type="title" text="Niswan Name (English)" />
+                        <ViewCard
+                          type="data"
+                          text={
+                            student?.schoolId?.nameEnglish
+                              ? `${student.schoolId.code} : ${student.schoolId.nameEnglish}`
+                              : ""
+                          }
+                        />
+                      </div>
 
-                  <div className="flex space-x-3 mb-10" />
+                      <div className="flex space-x-3 mb-10" />
 
-                  <div className="border-2">
-                    <ViewCard type="title" text="Roll Number" />
-                    <ViewCard type="data" text={student?.rollNumber} />
-                    <ViewCard type="title" text="Name" />
-                    <ViewCard type="data" text={student?.userId?.name || ""} />
-                    <ViewCard type="title" text="Date of Admission" />
-                    <ViewCard type="data" text={getFormattedDate(student?.doa)} />
-                    <ViewCard type="title" text="Admission Duration" />
-                    <ViewCard type="data" text={formatCompactDuration(student?.doa, tr)} />
-                    <ViewCard type="title" text="Date of Birth" />
-                    <ViewCard type="data" text={getFormattedDate(student?.dob)} />
-                    <ViewCard type="title" text="Age" />
-                    <ViewCard type="data" text={formatCompactAge(student?.dob, tr)} />
-                  </div>
+                      <div className="border-2">
+                        <ViewCard type="title" text="Roll Number" />
+                        <ViewCard type="data" text={student?.rollNumber} />
+                        <ViewCard type="title" text="Name" />
+                        <ViewCard type="data" text={student?.userId?.name || ""} />
+                        <ViewCard type="title" text="Date of Admission" />
+                        <ViewCard type="data" text={getFormattedDate(student?.doa)} />
+                        <ViewCard type="title" text="Admission Duration" />
+                        <ViewCard type="data" text={formatCompactDuration(student?.doa, tr)} />
+                        <ViewCard type="title" text="Date of Birth" />
+                        <ViewCard type="data" text={getFormattedDate(student?.dob)} />
+                        <ViewCard type="title" text="Age" />
+                        <ViewCard type="data" text={formatCompactAge(student?.dob, tr)} />
+                      </div>
 
-                  <div className="flex space-x-3 mb-10" />
+                      <div className="flex space-x-3 mb-10" />
 
-                  <div className="border-2">
-                    <ViewCard type="title" text="Status" />
-                    <ViewCard type="data" text={student?.active} />
-                    <ViewCard type="title" text="Remarks" />
-                    <ViewCard type="data" text={student?.remarks} />
-                  </div>
+                      <div className="border-2">
+                        <ViewCard type="title" text="Status" />
+                        <ViewCard type="data" text={student?.active} />
+                        <ViewCard type="title" text="Remarks" />
+                        <ViewCard type="data" text={student?.remarks} />
+                      </div>
 
-                  <div className="flex space-x-3 mb-10" />
+                      <div className="flex space-x-3 mb-10" />
 
-                  <div className="border-2">
-                    <ViewCard type="title" text="Gender" />
-                    <ViewCard type="data" text={student?.gender} />
-                    <ViewCard type="title" text="Marital Status" />
-                    <ViewCard type="data" text={student?.maritalStatus} />
-                    <ViewCard type="title" text="Mother Tongue" />
-                    <ViewCard type="data" text={student?.motherTongue} />
-                    <ViewCard type="title" text="Blood Group" />
-                    <ViewCard type="data" text={student?.bloodGroup} />
-                    <ViewCard type="title" text="Identification Mark 1" />
-                    <ViewCard type="data" text={student?.idMark1} />
-                    <ViewCard type="title" text="Identification Mark 2" />
-                    <ViewCard type="data" text={student?.idMark2} />
-                  </div>
+                      <div className="border-2">
+                        <ViewCard type="title" text="Gender" />
+                        <ViewCard type="data" text={student?.gender} />
+                        <ViewCard type="title" text="Marital Status" />
+                        <ViewCard type="data" text={student?.maritalStatus} />
+                        <ViewCard type="title" text="Mother Tongue" />
+                        <ViewCard type="data" text={student?.motherTongue} />
+                        <ViewCard type="title" text="Blood Group" />
+                        <ViewCard type="data" text={student?.bloodGroup} />
+                        <ViewCard type="title" text="Identification Mark 1" />
+                        <ViewCard type="data" text={student?.idMark1} />
+                        <ViewCard type="title" text="Identification Mark 2" />
+                        <ViewCard type="data" text={student?.idMark2} />
+                      </div>
 
-                  <div className="flex space-x-3 mb-10" />
+                      <div className="flex space-x-3 mb-10" />
 
-                  <div className="border-2">
-                    <ViewCard type="title" text="More details about the Student" />
-                    <ViewCard type="data" text={student?.about} />
-                  </div>
+                      <div className="border-2">
+                        <ViewCard type="title" text="More details about the Student" />
+                        <ViewCard type="data" text={student?.about} />
+                      </div>
 
-                  <div className="flex space-x-3 mb-10" />
+                      <div className="flex space-x-3 mb-10" />
 
-                  <div className="border-2">
-                    <ViewCard type="title" text="Father's Name" />
-                    <ViewCard type="data" text={student?.fatherName} />
-                    <ViewCard type="title" text="Father's Number" />
-                    <ViewCard type="data" text={student?.fatherNumber} />
-                    <ViewCard type="title" text="Father's Occupation" />
-                    <ViewCard type="data" text={student?.fatherOccupation} />
-                    <ViewCard type="title" text="Mother's Name" />
-                    <ViewCard type="data" text={student?.motherName} />
-                    <ViewCard type="title" text="Mother's Number" />
-                    <ViewCard type="data" text={student?.motherNumber} />
-                    <ViewCard type="title" text="Mother's Occupation" />
-                    <ViewCard type="data" text={student?.motherOccupation} />
-                    <ViewCard type="title" text="Guardian's Name" />
-                    <ViewCard type="data" text={student?.guardianName} />
-                    <ViewCard type="title" text="Guardian's Number" />
-                    <ViewCard type="data" text={student?.guardianNumber} />
-                    <ViewCard type="title" text="Guardian's Occupation" />
-                    <ViewCard type="data" text={student?.guardianOccupation} />
-                    <ViewCard type="title" text="Guardian's Relationship" />
-                    <ViewCard type="data" text={student?.guardianRelation} />
-                  </div>
+                      <div className="border-2">
+                        <ViewCard type="title" text="Father's Name" />
+                        <ViewCard type="data" text={student?.fatherName} />
+                        <ViewCard type="title" text="Father's Number" />
+                        <ViewCard type="data" text={student?.fatherNumber} />
+                        <ViewCard type="title" text="Father's Occupation" />
+                        <ViewCard type="data" text={student?.fatherOccupation} />
+                        <ViewCard type="title" text="Mother's Name" />
+                        <ViewCard type="data" text={student?.motherName} />
+                        <ViewCard type="title" text="Mother's Number" />
+                        <ViewCard type="data" text={student?.motherNumber} />
+                        <ViewCard type="title" text="Mother's Occupation" />
+                        <ViewCard type="data" text={student?.motherOccupation} />
+                        <ViewCard type="title" text="Guardian's Name" />
+                        <ViewCard type="data" text={student?.guardianName} />
+                        <ViewCard type="title" text="Guardian's Number" />
+                        <ViewCard type="data" text={student?.guardianNumber} />
+                        <ViewCard type="title" text="Guardian's Occupation" />
+                        <ViewCard type="data" text={student?.guardianOccupation} />
+                        <ViewCard type="title" text="Guardian's Relationship" />
+                        <ViewCard type="data" text={student?.guardianRelation} />
+                      </div>
 
-                  <div className="flex space-x-3 mb-10" />
+                      <div className="flex space-x-3 mb-10" />
 
-                  <div className="border-2">
-                    <ViewCard type="title" text="Address" />
-                    <ViewCard type="data" text={student?.address} />
-                    <ViewCard type="title" text="Area & Town / City" />
-                    <ViewCard type="data" text={student?.city} />
-                    <ViewCard type="title" text="Landmark" />
-                    <ViewCard type="data" text={student?.landmark} />
-                    <ViewCard type="title" text="Pincode" />
-                    <ViewCard type="data" text={student?.pincode} />
-                    <ViewCard type="title" text="State & District" />
-                    <ViewCard
-                      type="data"
-                      text={
-                        student?.districtStateId
-                          ? `${student.districtStateId?.district || ""}, ${student.districtStateId?.state || ""}`
-                          : ""
-                      }
-                    />
-                  </div>
+                      <div className="border-2">
+                        <ViewCard type="title" text="Address" />
+                        <ViewCard type="data" text={student?.address} />
+                        <ViewCard type="title" text="Area & Town / City" />
+                        <ViewCard type="data" text={student?.city} />
+                        <ViewCard type="title" text="Landmark" />
+                        <ViewCard type="data" text={student?.landmark} />
+                        <ViewCard type="title" text="Pincode" />
+                        <ViewCard type="data" text={student?.pincode} />
+                        <ViewCard type="title" text="State & District" />
+                        <ViewCard
+                          type="data"
+                          text={
+                            student?.districtStateId
+                              ? `${student.districtStateId?.district || ""}, ${student.districtStateId?.state || ""}`
+                              : ""
+                          }
+                        />
+                      </div>
 
-                  <div className="flex space-x-3 mb-10" />
+                      <div className="flex space-x-3 mb-10" />
 
-                  <div className="border-2">
-                    <ViewCard type="title" text="Hostel Admission" />
-                    <ViewCard type="data" text={student?.hostel} />
-                    <ViewCard type="title" text="Hostel Reference" />
-                    <ViewCard type="data" text={student?.hostelRefNumber} />
-                    <ViewCard type="title" text="Hostel Monthly Fees" />
-                    <ViewCard type="data" text={student?.hostelFees} />
-                  </div>
+                      <div className="border-2">
+                        <ViewCard type="title" text="Hostel Admission" />
+                        <ViewCard type="data" text={student?.hostel} />
+                        <ViewCard type="title" text="Hostel Reference" />
+                        <ViewCard type="data" text={student?.hostelRefNumber} />
+                        <ViewCard type="title" text="Hostel Monthly Fees" />
+                        <ViewCard type="data" text={student?.hostelFees} />
+                      </div>
 
-                  <div className="flex space-x-3 mb-7" />
+                      <div className="flex space-x-3 mb-7" />
+                    </>
+                  )}
 
                   <ViewCard type="header" text="Academic Details" />
 
