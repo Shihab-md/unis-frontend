@@ -1,11 +1,15 @@
 import axios from "axios";
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { getBaseUrl, handleRightClickAndFullScreen, getSpinner, checkAuth, showSwalAlert } from '../../utils/CommonHelper';
 import ViewCard from "../dashboard/ViewCard";
 import { FaRegTimesCircle, FaDownload } from "react-icons/fa";
 
+import { useDesktopProfile } from "../dashboard/profileDisplay";
+import { CertificateDesktop } from "../dashboard/DesktopDocuments";
+
 const View = () => {
+  const desktop = useDesktopProfile();
 
   useEffect(() => {
     handleRightClickAndFullScreen();
@@ -49,6 +53,7 @@ const View = () => {
     if (checkAuth("certificateView") === "NO") {
       showSwalAlert("Error!", "User Authorization Failed!", "error");
       navigate("/login");
+      return;
     }
 
     const fetchCertificate = async () => {
@@ -86,6 +91,13 @@ const View = () => {
   const imgSrc = fileId
     ? `https://drive.google.com/thumbnail?id=${fileId}&sz=w1200`
     : (certificate?.certificateDrivePreviewUrl || certificate?.certificate || "");
+
+  if (desktop && certificate) {
+    return (
+      <CertificateDesktop key={id} certificate={certificate} guardian={fatherName} src={imgSrc}
+        show={show} onPreview={handleShowDialog} onClose={handleHideDialog} onDownload={handleDownload} />
+    );
+  }
 
   return (
     <>
