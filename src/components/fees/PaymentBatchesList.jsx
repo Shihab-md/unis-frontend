@@ -1,3 +1,4 @@
+import { ViewProof } from "./PaymentProof";
 import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import { formatNiswanLabel } from "../../utils/niswanLabel";
 import { schoolLookup } from "../../utils/niswanLookup";
@@ -211,33 +212,6 @@ export default function PaymentBatchesList() {
   };
 
   //if (loading) return getPrcessing();
-
-  // ✅ helper: show proof links (Drive first, fallback proofUrl)
-  const renderProof = (b) => {
-    const view = b?.proofDriveViewUrl || b?.proofUrl || "";
-    const download = b?.proofDriveDownloadUrl || "";
-    const name = b?.proofFileName || "";
-
-    if (!view) return <b>-</b>;
-
-    return (
-      <>
-        <a className="text-blue-700 underline font-bold" href={view} target="_blank" rel="noreferrer">
-          View
-        </a>
-        {/*{download ? (
-          <>
-            {" / "}
-            <a className="text-emerald-700 underline font-bold" href={download} target="_blank" rel="noreferrer">
-              Download
-            </a>
-          </>
-        ) : null}*/}
-        {name ? <span className="text-[11px] text-gray-500"> ({name})</span> : null}
-      </>
-    );
-  };
-
 
   if (!canViewHistory) {
     return (
@@ -475,6 +449,10 @@ export default function PaymentBatchesList() {
                   </div>
                 </button>
 
+                <div className="px-3 pb-2 flex items-center gap-2 flex-wrap">
+                  <ViewProof batch={b}/>
+                  <span className="text-xs break-all text-slate-600">{b.proofFileName}</span>
+                </div>
                 {b.isPartialAcademicYear && (
                   <div className="px-3 pb-2 text-xs text-slate-600">
                     Showing selected-year items. Full batch: ₹ {Number(b.totalAmount || 0).toLocaleString("en-IN")}
@@ -486,7 +464,7 @@ export default function PaymentBatchesList() {
                   <div className="p-2 bg-white">
                     <div className="flex flex-wrap items-center gap-y-1 text-xs text-gray-600 mb-2">
                       <span>
-                        Ref: <b>{b.referenceNo || "-"}</b> &nbsp; | &nbsp; Proof: {renderProof(b)}
+                        Ref: <b>{b.referenceNo || "-"}</b>
                       </span>
                       {isHQ && (
                         <span>
