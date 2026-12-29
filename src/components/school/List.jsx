@@ -286,15 +286,15 @@ const List = () => {
         </p>
       </div>
 
-      <div className="flex justify-between items-center mt-5 relative">
+      <div className="flex flex-wrap justify-between items-center gap-y-2 mt-5 relative">
         {LinkIcon("/dashboard", "Back")}
 
-        <div className="w-3/4 lg:w-1/2 rounded flex lg:border lg:shadow-lg rounded-md justify-between items-center relative lg:bg-[url(/bg-img.jpg)]">
-          <div className={`w-full text-md flex justify-center items-center pl-2 rounded-l-md`}>
+        <div className="min-w-0 flex-1 lg:flex-none lg:w-1/2 rounded flex lg:border lg:shadow-lg rounded-md justify-between items-center relative lg:bg-[url(/bg-img.jpg)]">
+          <div className={`w-full min-w-0 text-md flex justify-center items-center pl-2 rounded-l-md`}>
             <input
               type="text"
               placeholder={tr("Search")}
-              className="w-full px-3 py-0.5 border rounded shadow-md justify-center ml-1 lg:ml-0 mr-3 lg:mr-0"
+              className="w-full min-w-0 px-3 py-0.5 border rounded shadow-md justify-center ml-1 lg:ml-0 mr-3 lg:mr-0"
               value={searchText}
               onChange={handleFilter}
             />
@@ -311,6 +311,8 @@ const List = () => {
             {openingFilter && <span role="status" className="text-xs">{tr('Loading...')}</span>}
           </button>
           : null}
+
+        <SchoolReportActions filters={{...reportFilters,search:searchText.trim()}} loading={schLoading||filtering} />
 
         {can(PERMISSIONS.NISWAN_CREATE) ?
           LinkIcon("/dashboard/add-school", "Add")
@@ -339,8 +341,6 @@ const List = () => {
 
         </div>
         : <div className='flex mt-3 lg:mt-7'></div>}
-
-      <SchoolReportActions filters={{...reportFilters,search:searchText.trim()}} loading={schLoading||filtering} />
 
       {filtering ?
         getFilterGif() :
