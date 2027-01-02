@@ -701,7 +701,6 @@ const Edit = () => {
         fields: [
           { label: "Institute", value: payload.instituteId4 },
           { label: "Course", value: payload.courseId4 },
-          { label: "Fees", value: payload.fees4 },
         ],
       },
       {
@@ -774,7 +773,6 @@ const Edit = () => {
       courseId4: toNull(payload.courseId4),
       refNumber4: toNull(payload.refNumber4),
       year4: toNull(payload.year4),
-      fees4: toNull(payload.fees4),
       discount4: toNull(payload.discount4),
       status4: toNull(payload.status4),
 
@@ -840,6 +838,9 @@ const Edit = () => {
       }
 
       payload = normalizeEmptyOptionalCourseFields(payload);
+      // The edit response may contain a price from today's course master.
+      // A profile save must preserve the student's original IHS fee.
+      delete payload.fees4;
 
       const headers = {
         'Content-Type': 'multipart/form-data',

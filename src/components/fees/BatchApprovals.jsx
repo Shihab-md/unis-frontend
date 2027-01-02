@@ -1,8 +1,10 @@
+import { useLanguage } from "../../i18n/LanguageContext";
+import { useSearchParams } from "react-router-dom";
 import { ViewProof } from "./PaymentProof";
 import { formatNiswanLabel } from "../../utils/niswanLabel";
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  fetchPendingBatches,
+  fetchPendingBatchReview,
   fetchBatchDetails,
   approveBatch,
   rejectBatch,
@@ -68,6 +70,17 @@ function useApprovalDirectory(enabled) {
   return directory;
 }
 
+const yearText = {
+  en: ["Mixed years", "Approval or rejection applies to the entire batch across all years.", "Approve the entire batch?", "Reject the entire batch?", "Unable to verify the batch or academic year. Refresh and review.", "Batches needing review across all years"],
+  ta: ["பல கல்வியாண்டுகள்", "ஒப்புதல் அல்லது நிராகரிப்பு அனைத்து கல்வியாண்டுகளுக்கும் சேர்த்து முழுத் தொகுப்பிற்கும் பொருந்தும்.", "முழுத் தொகுப்பையும் அங்கீகரிக்கவா?", "முழுத் தொகுப்பையும் நிராகரிக்கவா?", "தொகுப்பு அல்லது கல்வியாண்டைச் சரிபார்க்க முடியவில்லை. புதுப்பித்து மீண்டும் பார்க்கவும்.", "அனைத்து ஆண்டுகளிலும் சரிபார்க்க வேண்டிய தொகுப்புகள்"],
+  ar: ["عدة أعوام دراسية", "تشمل الموافقة أو الرفض الدفعة بأكملها لكل الأعوام.", "هل توافق على الدفعة بأكملها؟", "هل ترفض الدفعة بأكملها؟", "تعذر التحقق من الدفعة أو العام الدراسي. حدّث الصفحة وراجع البيانات.", "دفعات تتطلب المراجعة في كل الأعوام"],
+  ur: ["متعدد تعلیمی سال", "منظوری یا مسترد کرنے کا فیصلہ تمام سالوں کے پورے بیچ پر لاگو ہوگا۔", "پورا بیچ منظور کریں؟", "پورا بیچ مسترد کریں؟", "بیچ یا تعلیمی سال کی تصدیق نہیں ہو سکی۔ صفحہ تازہ کر کے جائزہ لیں۔", "تمام سالوں میں جائزے کے لیے بیچ"],
+  ml: ["ഒന്നിലധികം വർഷങ്ങൾ", "അംഗീകാരമോ നിരസിക്കലോ എല്ലാ വർഷങ്ങളും ഉൾപ്പെട്ട മുഴുവൻ ബാച്ചിനും ബാധകമാണ്.", "മുഴുവൻ ബാച്ചും അംഗീകരിക്കണോ?", "മുഴുവൻ ബാച്ചും നിരസിക്കണോ?", "ബാച്ചോ അധ്യയന വർഷമോ പരിശോധിക്കാനായില്ല. പുതുക്കി പരിശോധിക്കുക.", "എല്ലാ വർഷങ്ങളിലുമായി പരിശോധിക്കേണ്ട ബാച്ചുകൾ"],
+  kn: ["ಹಲವು ಶೈಕ್ಷಣಿಕ ವರ್ಷಗಳು", "ಅನುಮೋದನೆ ಅಥವಾ ತಿರಸ್ಕಾರವು ಎಲ್ಲ ವರ್ಷಗಳ ಸಂಪೂರ್ಣ ಬ್ಯಾಚ್‌ಗೆ ಅನ್ವಯಿಸುತ್ತದೆ.", "ಸಂಪೂರ್ಣ ಬ್ಯಾಚ್ ಅನುಮೋದಿಸಬೇಕೇ?", "ಸಂಪೂರ್ಣ ಬ್ಯಾಚ್ ತಿರಸ್ಕರಿಸಬೇಕೇ?", "ಬ್ಯಾಚ್ ಅಥವಾ ಶೈಕ್ಷಣಿಕ ವರ್ಷ ಪರಿಶೀಲಿಸಲಾಗಲಿಲ್ಲ. ಪುಟವನ್ನು ನವೀಕರಿಸಿ ಪರಿಶೀಲಿಸಿ.", "ಎಲ್ಲ ವರ್ಷಗಳಲ್ಲಿ ಪರಿಶೀಲಿಸಬೇಕಾದ ಬ್ಯಾಚ್‌ಗಳು"],
+  te: ["వేర్వేరు విద్యా సంవత్సరాలు", "ఆమోదం లేదా తిరస్కరణ అన్ని సంవత్సరాల మొత్తం బ్యాచ్‌కు వర్తిస్తుంది.", "మొత్తం బ్యాచ్‌ను ఆమోదించాలా?", "మొత్తం బ్యాచ్‌ను తిరస్కరించాలా?", "బ్యాచ్ లేదా విద్యా సంవత్సరాన్ని నిర్ధారించలేకపోయాము. రిఫ్రెష్ చేసి పరిశీలించండి.", "అన్ని సంవత్సరాల్లో పరిశీలించాల్సిన బ్యాచ్‌లు"],
+};
+const money = value => "₹ " + Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
 export default function BatchApprovals() {
   const { can } = useAuth();
   const canView = can(PERMISSIONS.ACCOUNTS_HQ_REVIEW_VIEW);
@@ -84,34 +97,79 @@ export default function BatchApprovals() {
   const [showFilterPopup, setShowFilterPopup] = useState(false);
 
   const [filterBatchNo, setFilterBatchNo] = useState("");
-  const [filterAcademicYear, setFilterAcademicYear] = useState("");
+  const { tr, language } = useLanguage();
+  const [mixedLabel, warning, approveAll, rejectAll, reviewError, unresolvedLabel] =
+    yearText[language] || yearText.en;
+  const [params, setParams] = useSearchParams();
+  const requestedYear = params.get("acYear") || "active";
+  const [years, setYears] = useState([]);
+  const [yearId, setYearId] = useState("");
+  const [unresolved, setUnresolved] = useState(0);
+  const [loadError, setLoadError] = useState(false);
+  const listRequest = React.useRef(0);
+  const request = React.useRef(0);
   const [filterNiswan, setFilterNiswan] = useState("");
   const [filterMode, setFilterMode] = useState("");
   const [filterPaidDate, setFilterPaidDate] = useState("");
 
-  const load = async () => {
-    if (!canView) {
-      setBatches([]);
-      return;
-    }
+  const clearDetails = React.useCallback(() => {
+    ++request.current;
+    setSelectedBatch(null);
+    setDetails(null);
+    setDetailLoading(false);
+  }, []);
+
+  const load = React.useCallback(async (acYear) => {
+    const sequence = ++listRequest.current;
+    clearDetails();
+    setBatches([]);
+    setLoadError(false);
+    setUnresolved(0);
+    if (!canView) return;
+    setListLoading(true);
     try {
-      setListLoading(true);
-      const data = await fetchPendingBatches({});
-      setBatches(Array.isArray(data) ? data : []);
+      const data = await fetchPendingBatchReview({ acYear });
+      if (sequence !== listRequest.current) return;
+      const { academicYears, selectedAcademicYearId: selected, batches: rows } = data;
+      // Do not show a header-only or unfiltered response from an older deployment.
+      if (!data.success || !selected || !Array.isArray(academicYears) || !Array.isArray(rows) ||
+          !academicYears.some(y => y._id === selected && (acYear === "active" ? y.active === "Active" : selected === acYear)) ||
+          !rows.every(b => b.status === "PENDING_APPROVAL" && b.review?.version &&
+            b.review.years.some(y => y.id === selected))) throw Error("Unexpected year");
+      setYears([...academicYears].sort((a, b) => String(b.acYear).localeCompare(String(a.acYear))));
+      setYearId(selected);
+      setBatches(rows);
+      setUnresolved(data.unresolvedCount || 0);
     } catch {
-      setBatches([]);
+      if (sequence === listRequest.current) setLoadError(true);
     } finally {
-      setListLoading(false);
+      if (sequence === listRequest.current) setListLoading(false);
     }
+  }, [canView, clearDetails]);
+
+  const cancelRequests = React.useCallback(() => {
+    ++listRequest.current;
+    ++request.current;
+  }, []);
+  useEffect(() => {
+    load(requestedYear);
+    return cancelRequests;
+  }, [load, requestedYear, cancelRequests]);
+
+  const changeYear = value => {
+    clearDetails();
+    ++listRequest.current;
+    setBatches([]);
+    setYearId(value === "active" ? "" : value);
+    if (value === requestedYear) return load(value);
+    const next = new URLSearchParams(params);
+    if (value === "active") next.delete("acYear");
+    else next.set("acYear", value);
+    setParams(next, { replace: true });
   };
 
-  useEffect(() => {
-    load();
-  }, [canView]);
-
-  const request = React.useRef(0);
   const openBatch = async (b) => {
-    if (processing) return;
+    if (processing || listLoading || !b.review?.valid) return;
     const seq = ++request.current;
     setSelectedBatch(b);
     setDetails(null);
@@ -119,7 +177,11 @@ export default function BatchApprovals() {
     try {
       const d = await fetchBatchDetails(b._id);
       if (seq !== request.current) return;
-      if (d?.batch?._id !== b._id) throw Error("Batch mismatch");
+      if (d?.batch?._id !== b._id || d.batch.status !== "PENDING_APPROVAL" ||
+          !d.batch.review?.valid || d.batch.review.version !== b.review.version ||
+          !Array.isArray(d.items) || d.items.reduce((n, item) => n + item.invoices.length, 0) !== d.batch.itemCount) {
+        throw Error("Batch mismatch");
+      }
       const listSchool = b.schoolId;
       const detailSchool = d.batch.schoolId;
       const listId = schoolKey(listSchool);
@@ -131,10 +193,26 @@ export default function BatchApprovals() {
     } catch {
       if (seq !== request.current) return;
       setSelectedBatch(null);
-      showSwalAlert("Error!", "Failed to load batch details", "error");
+      showSwalAlert(tr("Error!"), reviewError, "error");
     } finally {
       if (seq === request.current) setDetailLoading(false);
     }
+  };
+
+  const batchInfo = details?.batch || selectedBatch;
+  const yearGroups = batchInfo?.review?.years || [];
+  const mixed = yearGroups.length > 1;
+  const yearLabel = id => years.find(y => y._id === id)?.acYear || "—";
+  const breakdown = yearGroups.map(y => yearLabel(y.id) + ": " + money(y.paise / 100)).join(" · ");
+  const confirmDecision = question => !mixed || window.confirm([
+    question, batchInfo.batchNo + " · " + money(batchInfo.totalAmount), breakdown, warning,
+  ].join("\n"));
+  const review = { acYear: yearId, version: details?.batch?.review?.version, confirmWholeBatch: mixed };
+  const handleFailure = async (error, fallback) => {
+    if (error.response?.status === 409) {
+      showSwalAlert(tr("Error!"), reviewError, "error");
+      await load(yearId);
+    } else showSwalAlert(tr("Error!"), tr(fallback), "error");
   };
 
   const doApprove = async () => {
@@ -144,23 +222,22 @@ export default function BatchApprovals() {
     }
     if (!selectedBatch || details?.batch?._id!==selectedBatch._id || processing) return;
 
+    if (!confirmDecision(approveAll)) return;
     setProcessing(true);
     try {
-      const resp = await approveBatch(selectedBatch._id);
+      const resp = await approveBatch(selectedBatch._id, review);
       if (resp?.success) {
         showSwalAlert(
-          "Success!",
+          resp.result?.failed ? tr("Warning") : tr("Success!"),
           `Approved. Approved: ${resp.result?.applied || 0}, Failed: ${resp.result?.failed || 0}`,
-          "success"
+          resp.result?.failed ? "warning" : "success"
         );
-        setSelectedBatch(null);
-        setDetails(null);
-        await load();
+        await load(yearId);
       } else {
         showSwalAlert("Error!", resp?.error || "Approve failed", "error");
       }
-    } catch {
-      showSwalAlert("Error!", "Approve failed", "error");
+    } catch (error) {
+      await handleFailure(error, "Approve failed");
     } finally {
       setProcessing(false);
     }
@@ -173,22 +250,21 @@ export default function BatchApprovals() {
     }
     if (!selectedBatch || details?.batch?._id!==selectedBatch._id || processing) return;
 
-    const reason = window.prompt("Reject reason?");
+    if (!confirmDecision(rejectAll)) return;
+    const reason = window.prompt(tr("Reject reason?"))?.trim();
     if (!reason) return;
 
     setProcessing(true);
     try {
-      const resp = await rejectBatch(selectedBatch._id, reason);
+      const resp = await rejectBatch(selectedBatch._id, reason, review);
       if (resp?.success) {
         showSwalAlert("Rejected", "Batch rejected", "info");
-        setSelectedBatch(null);
-        setDetails(null);
-        await load();
+        await load(yearId);
       } else {
         showSwalAlert("Error!", resp?.error || "Reject failed", "error");
       }
-    } catch {
-      showSwalAlert("Error!", "Reject failed", "error");
+    } catch (error) {
+      await handleFailure(error, "Reject failed");
     } finally {
       setProcessing(false);
     }
@@ -196,7 +272,8 @@ export default function BatchApprovals() {
 
   const clearFilters = () => {
     setFilterBatchNo("");
-    setFilterAcademicYear("");
+    changeYear("active");
+    setShowFilterPopup(false);
     setFilterNiswan("");
     setFilterMode("");
     setFilterPaidDate("");
@@ -205,14 +282,12 @@ export default function BatchApprovals() {
   const hasActiveFilters = useMemo(() => {
     return [
       filterBatchNo,
-      filterAcademicYear,
       filterNiswan,
       filterMode,
       filterPaidDate,
     ].some((v) => String(v || "").trim() !== "");
   }, [
     filterBatchNo,
-    filterAcademicYear,
     filterNiswan,
     filterMode,
     filterPaidDate,
@@ -227,14 +302,12 @@ export default function BatchApprovals() {
 
   const filteredBatches = useMemo(() => {
     const batchNo = filterBatchNo.trim().toLowerCase();
-    const academicYear = filterAcademicYear.trim().toLowerCase();
     const niswan = filterNiswan.trim().toLowerCase();
     const mode = filterMode.trim().toLowerCase();
     const paidDate = filterPaidDate.trim().toLowerCase();
 
     return (batches || []).filter((b) => {
       const rowBatchNo = String(b?.batchNo || "").toLowerCase();
-      const rowAcademicYear = String(b?.acYear?.acYear || b?.acYear || "").toLowerCase();
       const rowNiswan = String(
         formatNiswanLabel(approvalSchool(b?.schoolId, null, directory))
       ).toLowerCase();
@@ -245,16 +318,25 @@ export default function BatchApprovals() {
 
       return (
         (!batchNo || rowBatchNo.includes(batchNo)) &&
-        (!academicYear || rowAcademicYear.includes(academicYear)) &&
         (!niswan || rowNiswan.includes(niswan)) &&
         (!mode || rowMode.includes(mode)) &&
         (!paidDate || rowPaidDate.includes(paidDate))
       );
     });
-  }, [batches, directory, filterBatchNo, filterAcademicYear, filterNiswan, filterMode, filterPaidDate]);
+  }, [batches, directory, filterBatchNo, filterNiswan, filterMode, filterPaidDate]);
 
-  const batchInfo = details?.batch || selectedBatch;
-  const groupedItems = Array.isArray(details?.items) ? details.items : [];
+  useEffect(() => {
+    if (selectedBatch && !filteredBatches.includes(selectedBatch)) clearDetails();
+  }, [filteredBatches, selectedBatch, clearDetails]);
+
+  const studentRows = Array.isArray(details?.items) ? details.items : [];
+  // Keep student grouping for normal batches. In a mixed batch each invoice must
+  // stay alongside its own year, course, fee type and payment amount.
+  const groupedItems = mixed ? studentRows.flatMap(student => student.invoices.map(inv => ({
+    ...student, rowId: inv.batchItemId, amount: inv.amount, invoices: [inv],
+    feeTypesText: inv.feeType, invoiceNosText: inv.invoiceNo,
+  }))) : studentRows;
+
 
   if (!canView) {
     return (
@@ -277,6 +359,26 @@ export default function BatchApprovals() {
         <h3 className="pl-2 text-lg font-semibold text-left">HQ Payment Batch Approvals</h3>
       </div>
 
+      <div className="mb-4 flex flex-wrap items-end gap-2 text-sm">
+        <label className="flex flex-col gap-1 font-semibold" htmlFor="approval-year">
+          {tr("Academic Year")}
+          <select id="approval-year" className="min-w-52 rounded border border-slate-300 bg-white p-2 font-normal"
+            disabled={processing || !years.length} value={yearId} onChange={e => changeYear(e.target.value)}>
+            {!yearId && <option value="">—</option>}
+            {years.map(y => <option key={y._id} value={y._id}>
+              {y.acYear}{y.active === "Active" ? " (" + tr("Active") + ")" : ""}
+            </option>)}
+          </select>
+        </label>
+        <button type="button" className="rounded border bg-white p-2" disabled={processing || listLoading}
+          onClick={() => load(yearId || requestedYear)}>{tr("Refresh")}</button>
+        <button type="button" className="rounded border bg-white p-2" disabled={processing}
+          onClick={clearFilters}>{tr("Reset Filters")}</button>
+      </div>
+      {unresolved > 0 && <div role="alert" className="mb-3 rounded bg-amber-50 p-2 text-sm text-amber-900">
+        {unresolvedLabel}: {unresolved}
+      </div>}
+
       <div className="grid grid-cols-1 text-xs md:grid-cols-4 gap-4">
         <div className="border rounded">
           <div className="flex items-center justify-between p-2 font-bold text-xs bg-gray-100 border-b">
@@ -290,7 +392,7 @@ export default function BatchApprovals() {
 
               <button
                 type="button"
-                onClick={() => setShowFilterPopup(true)}
+                disabled={processing} onClick={() => setShowFilterPopup(true)}
                 className="rounded border bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
                 title="Open Filters"
               >
@@ -305,13 +407,15 @@ export default function BatchApprovals() {
 
           {listLoading ? (
             <div className="p-4 text-center text-xs text-gray-600">Loading batches...</div>
+          ) : loadError ? (
+            <div role="alert" className="p-3 text-rose-800">{reviewError}</div>
           ) : filteredBatches.length === 0 ? (
             <div className="p-3 text-xs text-gray-600">No pending batches</div>
           ) : (
             filteredBatches.map((b) => (
               <button
                 key={b._id}
-                onClick={() => openBatch(b)}
+                disabled={processing || !b.review.valid} onClick={() => openBatch(b)}
                 className={`w-full text-left p-2 border-t hover:bg-gray-50 ${
                   selectedBatch?._id === b._id ? "bg-blue-50" : ""
                 }`}
@@ -320,6 +424,12 @@ export default function BatchApprovals() {
                   {b.batchNo} - {"Amount : ₹ " + Number(b.totalAmount || 0).toLocaleString("en-IN")}
                 </div>
 
+                {b.review.years.length > 1 && (
+                  <div className="my-1 rounded bg-amber-100 px-2 py-1 font-semibold text-amber-900">
+                    {mixedLabel}: {b.review.years.map(y => yearLabel(y.id)).join(" / ")}
+                  </div>
+                )}
+                {!b.review.valid && <div className="text-rose-800">{reviewError}</div>}
                 <div className="text-gray-600 flex items-center justify-between gap-2">
                   <span>{b?.paidDate ? new Date(b.paidDate).toLocaleString() : "-"}</span>
                 </div>
@@ -328,7 +438,7 @@ export default function BatchApprovals() {
           )}
         </div>
 
-        <div className="col-span-3 border rounded min-h-[320px]">
+        <div className="md:col-span-3 min-w-0 border rounded min-h-[320px]">
           <div className="p-2 font-bold text-xs bg-gray-100">Batch Details</div>
 
           {!selectedBatch && !detailLoading && (
@@ -345,9 +455,16 @@ export default function BatchApprovals() {
             <div className="p-3 text-xs">
               <div className="mb-2"><b>Batch No :</b> {batchInfo?.batchNo || "-"}</div>
               <div className="mb-2"><b>Total :</b> ₹ {Number(batchInfo?.totalAmount || 0).toLocaleString("en-IN")}</div>
+              {mixed ? (
+                <div role="note" className="mb-3 rounded border border-amber-300 bg-amber-50 p-3 text-amber-950">
+                  <b>{mixedLabel}</b>
+                  <div className="my-1 font-semibold">{breakdown}</div>
+                  <div>{warning}</div>
+                </div>
+              ) : <div className="mb-2"><b>{tr("Academic Year")} : </b>{yearLabel(yearGroups[0]?.id)}</div>}
               <div className="mb-2"><b>Mode :</b> {batchInfo?.mode || "-"}</div>
               <div className="mb-2">
-                <b>Student Rows :</b> {groupedItems.length}{" "}
+                <b>Student Rows :</b> {studentRows.length}{" "}
                 <span className="text-gray-500">
                   {batchInfo?.itemCount ? `(Invoice Items: ${batchInfo.itemCount})` : ""}
                 </span>
@@ -397,7 +514,7 @@ export default function BatchApprovals() {
                         [...new Set(invoices.map((inv) => String(inv?.courseName || "").trim()).filter(Boolean))].join(", ") || "-";
 
                       return (
-                        <div key={it?.studentId || idx} className="border-t">
+                        <div key={it.rowId || it?.studentId || idx} className="border-t">
                           {/* Mobile / Tablet */}
                           <div className="md:hidden p-3 text-xs">
                             <div className="flex items-start justify-between gap-2">
@@ -432,7 +549,7 @@ export default function BatchApprovals() {
                           </div>
 
                           {/* Desktop */}
-                          <div className="hidden md:grid grid-cols-12 p-2 text-xs">
+                          <div className="hidden md:grid grid-cols-12 p-2 text-xs [overflow-wrap:anywhere]">
                             <div className="col-span-4">
                               <p className="mb-1"><span className="text-blue-700 mr-1">Roll No:</span> {rollNumber}</p>
                               <p className="mb-1"><span className="text-blue-700 mr-3">Name:</span> {studentName}</p>
@@ -529,14 +646,6 @@ export default function BatchApprovals() {
               <input
                 type="text"
                 className="w-full rounded border p-2 text-sm"
-                placeholder="Academic Year"
-                value={filterAcademicYear}
-                onChange={(e) => setFilterAcademicYear(e.target.value)}
-              />
-
-              <input
-                type="text"
-                className="w-full rounded border p-2 text-sm"
                 placeholder="Niswan"
                 value={filterNiswan}
                 onChange={(e) => setFilterNiswan(e.target.value)}
@@ -565,7 +674,7 @@ export default function BatchApprovals() {
                 onClick={clearFilters}
                 className="rounded bg-gray-200 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-300"
               >
-                Clear
+                {tr("Reset Filters")}
               </button>
 
               <button

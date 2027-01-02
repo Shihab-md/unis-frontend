@@ -46,7 +46,7 @@ export const fetchSchoolFeesDashboard = async ({ schoolId, acYear }) => {
 };
 
 // HQ
-export const fetchPendingBatches = async ({ schoolId, acYear }) => {
+export const fetchPendingBatchReview = async ({ schoolId, acYear }) => {
   const base = await getBaseUrl();
   const qs = new URLSearchParams({
     status: "PENDING_APPROVAL",
@@ -54,8 +54,11 @@ export const fetchPendingBatches = async ({ schoolId, acYear }) => {
     ...(acYear ? { acYear } : {}),
   });
   const res = await axios.get(`${base}hq/fees/payment-batches?${qs.toString()}`, authHeaders());
-  return res.data?.batches || [];
+  return res.data;
 };
+
+export const fetchPendingBatches = async (filters) =>
+  (await fetchPendingBatchReview(filters))?.batches || [];
 
 export const fetchBatchDetails = async (batchId) => {
   const base = await getBaseUrl();
@@ -63,17 +66,17 @@ export const fetchBatchDetails = async (batchId) => {
   return res.data; // { batch, items }
 };
 
-export const approveBatch = async (batchId) => {
+export const approveBatch = async (batchId, review) => {
   const base = await getBaseUrl();
-  const res = await axios.post(`${base}hq/fees/payment-batches/${batchId}/approve`, {}, authHeaders());
+  const res = await axios.post(`${base}hq/fees/payment-batches/${batchId}/approve`, { review }, authHeaders());
   return res.data;
 };
 
-export const rejectBatch = async (batchId, reason) => {
+export const rejectBatch = async (batchId, reason, review) => {
   const base = await getBaseUrl();
   const res = await axios.post(
     `${base}hq/fees/payment-batches/${batchId}/reject`,
-    { reason },
+    { reason, review },
     authHeaders()
   );
   return res.data;

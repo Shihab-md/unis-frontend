@@ -118,7 +118,6 @@ const Add = () => {
   const [fees1Val, setFees1Val] = useState("");
   const [fees2Val, setFees2Val] = useState("");
   const [fees3Val, setFees3Val] = useState("");
-  const [fees4Val, setFees4Val] = useState("");
   const [fees5Val, setFees5Val] = useState("");
   const [fees6Val, setFees6Val] = useState("");
 
@@ -147,6 +146,10 @@ const Add = () => {
   const safeAcademicYears = Array.isArray(academicYears) ? academicYears : [];
   const safeInstitutes = Array.isArray(institutes) ? institutes : [];
   const safeCourses = Array.isArray(courses) ? courses : [];
+  // IHS is priced by the selected course, never by a user-editable input.
+  const ihsFee = showIslamicStudies && formData.courseId4
+    ? getCourseById(safeCourses, formData.courseId4)?.fees
+    : undefined;
   const safeDistrictStates = Array.isArray(districtStates) ? districtStates : [];
 
   useEffect(() => {
@@ -244,11 +247,9 @@ const Add = () => {
       courseId4: "",
       refNumber4: "",
       year4: "",
-      fees4: "",
       discount4: "",
       status4: "",
     }));
-    setFees4Val("");
   };
 
   const clearSchoolFields = () => {
@@ -302,8 +303,6 @@ const Add = () => {
         formData.courseId4,
         formData.refNumber4,
         formData.year4,
-        formData.fees4,
-        fees4Val,
       ]);
 
       if (!ok) return;
@@ -410,11 +409,6 @@ const Add = () => {
       const nextFees3 = selectedCourse?.fees ?? "";
       setFees3Val(nextFees3);
       nextFormData.fees3 = nextFees3;
-    } else if (name === "courseId4") {
-      const selectedCourse = getCourseById(safeCourses, value);
-      const nextFees4 = selectedCourse?.fees ?? "";
-      setFees4Val(nextFees4);
-      nextFormData.fees4 = nextFees4;
     } else if (name === "courseId5") {
       const selectedCourse = getCourseById(safeCourses, value);
       const nextFees5 = selectedCourse?.fees ?? "";
@@ -433,9 +427,6 @@ const Add = () => {
     } else if (name === "fees3") {
       setFees3Val(value);
       nextFormData.fees3 = value;
-    } else if (name === "fees4") {
-      setFees4Val(value);
-      nextFormData.fees4 = value;
     } else if (name === "fees5") {
       setFees5Val(value);
       nextFormData.fees5 = value;
@@ -452,7 +443,6 @@ const Add = () => {
         fields: [
           { label: "Institute", value: formData.instituteId4 },
           { label: "Course", value: formData.courseId4 },
-          { label: "Fees", value: hasRequiredValue(formData.fees4) ? formData.fees4 : fees4Val },
         ],
       },
       {
@@ -537,7 +527,7 @@ const Add = () => {
 
     Object.keys(formData).forEach((key) => {
       // Only submit the active school shown on this form.
-      if (key === "schoolId") return;
+      if (key === "schoolId" || key === "fees4") return;
 
       const value = formData[key];
       if (value !== "" && value !== null && value !== undefined) {
@@ -546,6 +536,8 @@ const Add = () => {
     });
 
     try {
+      // Leave missing prices for server verification; never infer a free paid course.
+      if (hasRequiredValue(ihsFee)) formDataObj.set("fees4", String(ihsFee));
       formDataObj.append('dob', selectedDOBDate);
       formDataObj.append('doa', selectedDOADate);
 
@@ -1386,6 +1378,7 @@ const Add = () => {
                     </label>
                     <select
                       name="courseId4"
+                      value={formData.courseId4 || ""}
                       onChange={handleChange}
                       className="mt-2 p-2 block w-full border border-gray-300 rounded-md"
                     >
@@ -1417,9 +1410,9 @@ const Add = () => {
                     <input
                       type="number"
                       name="fees4"
-                      value={fees4Val}
-                      disabled={true}
-                      onChange={handleChange}
+                      value={ihsFee ?? ""}
+                      disabled
+                      readOnly
                       min="0"
                       onPaste={preventPasteNegative}
                       onKeyPress={preventMinus}

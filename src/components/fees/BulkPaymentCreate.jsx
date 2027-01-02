@@ -1,17 +1,35 @@
 import SearchableNiswanSelect from "../common/SearchableNiswanSelect";
 import { formatNiswanLabel } from "../../utils/niswanLabel";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchDueInvoices, createPaymentBatch } from "../../api/feesApi.js";
 import { proofFailure } from "./proofClient";
 import { ProofPicker, ConfirmProof, useProofText, uploadSelected } from "./PaymentProof";
 import { getAcademicYearsFromCache } from "../../utils/AcademicYearHelper";
 import { getSchoolsFromCache } from "../../utils/SchoolHelper";
 import { showSwalAlert, LinkIcon, getFormattedDate } from "../../utils/CommonHelper";
+import { useLanguage } from "../../i18n/LanguageContext";
 import { useAuth } from "../../context/AuthContext";
 import { PERMISSIONS } from "../../auth/permissions";
 import { isHqAccountsRole } from "../../auth/roles";
 
+const yearMessages = {
+  en: ["Academic year unavailable. Contact HQ.", "Choose invoices from one academic year per batch."],
+  ta: ["கல்வியாண்டு கிடைக்கவில்லை. தலைமையகத்தைத் தொடர்பு கொள்ளவும்.", "ஒரு தொகுப்பிற்கு ஒரே கல்வியாண்டின் விலைப்பட்டியல்களைத் தேர்ந்தெடுக்கவும்."],
+  ar: ["العام الدراسي غير متاح. تواصل مع الإدارة.", "اختر فواتير عام دراسي واحد فقط لكل دفعة."],
+  ur: ["تعلیمی سال دستیاب نہیں۔ ہیڈ آفس سے رابطہ کریں۔", "ہر بیچ میں صرف ایک تعلیمی سال کے بل منتخب کریں۔"],
+  ml: ["അധ്യയന വർഷം ലഭ്യമല്ല. ആസ്ഥാനവുമായി ബന്ധപ്പെടുക.", "ഒരു ബാച്ചിൽ ഒരു അധ്യയന വർഷത്തിലെ ബില്ലുകൾ മാത്രം തിരഞ്ഞെടുക്കുക."],
+  kn: ["ಶೈಕ್ಷಣಿಕ ವರ್ಷ ಲಭ್ಯವಿಲ್ಲ. ಕೇಂದ್ರ ಕಚೇರಿಯನ್ನು ಸಂಪರ್ಕಿಸಿ.", "ಒಂದು ಬ್ಯಾಚ್‌ಗೆ ಒಂದೇ ಶೈಕ್ಷಣಿಕ ವರ್ಷದ ಬಿಲ್‌ಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ."],
+  te: ["విద్యా సంవత్సరం అందుబాటులో లేదు. ప్రధాన కార్యాలయాన్ని సంప్రదించండి.", "ఒక బ్యాచ్‌కు ఒకే విద్యా సంవత్సరానికి చెందిన బిల్లులను ఎంచుకోండి."],
+};
+
+const refId = value => String(value?._id ?? value ?? "");
+const matchesScope = (invoice, schoolId, yearId) =>
+  refId(invoice?.schoolId) === schoolId && refId(invoice?.acYear) === yearId;
+
 export default function BulkPaymentCreate() {
+  const { language, tr } = useLanguage();
+  const [yearUnavailable, oneYearOnly] = yearMessages[language] || yearMessages.en;
+  const [yearsLoaded, setYearsLoaded] = useState(false);
   const { user, can } = useAuth();
   const role = String(user?.role || "").toLowerCase();
   const isHqAccounts = isHqAccountsRole(role);
@@ -41,7 +59,6 @@ export default function BulkPaymentCreate() {
 
   // ✅ Filters
   const [filterInvoiceNo, setFilterInvoiceNo] = useState("");
-  const [filterAcademicYear, setFilterAcademicYear] = useState("");
   const [filterStudentName, setFilterStudentName] = useState("");
   const [filterCourse, setFilterCourse] = useState("");
   const [filterFeesType, setFilterFeesType] = useState("");
@@ -61,19 +78,15 @@ export default function BulkPaymentCreate() {
         const years = await getAcademicYearsFromCache();
         if (!alive) return;
 
-        const list = Array.isArray(years) ? years : [];
-        setAcademicYears(list);
-
-        const activeYear = list.find((y) => y.active === "Active");
-        if (activeYear?._id) {
-          setSelectedAcYear(activeYear._id);
-        } else if (list[0]?._id) {
-          setSelectedAcYear(list[0]._id);
-        }
+        const list = Array.isArray(years) ? [...years] : [];
+        const active = list.filter(y => y.active === "Active");
+        if (active.length !== 1 || !active[0]._id) return;
+        setAcademicYears(list.sort((a, b) => String(b.acYear).localeCompare(String(a.acYear))));
+        setSelectedAcYear(active[0]._id);
       } catch (e) {
         console.log(e);
-        if (!alive) return;
-        setAcademicYears([]);
+      } finally {
+        if (alive) setYearsLoaded(true);
       }
     };
 
@@ -126,7 +139,8 @@ export default function BulkPaymentCreate() {
         setProcessing(true);
         const data = await fetchDueInvoices({ schoolId, acYear: selectedAcYear });
         if (!alive) return;
-        setInvoices(Array.isArray(data) ? data : []);
+        const rows = Array.isArray(data) ? data : [];
+        setInvoices(rows.filter(inv => matchesScope(inv, schoolId, selectedAcYear)));
       } catch (e) {
         console.log(e);
         if (!alive) return;
@@ -137,10 +151,16 @@ export default function BulkPaymentCreate() {
       }
     };
 
-    if (canViewInvoices && schoolId && selectedAcYear) {
-      setSelected({});
-      run();
-    }
+    // Neither payment details nor selections belong to the next Niswan/year.
+    setInvoices([]);
+    setSelected({});
+    setReferenceNo("");
+    setProof(null);
+    setReview(null);
+    setShowFilterPopup(false);
+    clearFilters();
+    if (canViewInvoices && schoolId && selectedAcYear) run();
+    else setProcessing(false);
 
     return () => {
       alive = false;
@@ -150,7 +170,6 @@ export default function BulkPaymentCreate() {
   // ✅ Filtered invoices
   const filteredInvoices = useMemo(() => {
     const invoiceNo = filterInvoiceNo.trim().toLowerCase();
-    const academicYear = filterAcademicYear.trim().toLowerCase();
     const studentName = filterStudentName.trim().toLowerCase();
     const course = filterCourse.trim().toLowerCase();
     const feesType = filterFeesType.trim().toLowerCase();
@@ -158,7 +177,6 @@ export default function BulkPaymentCreate() {
 
     return (invoices || []).filter((inv) => {
       const rowInvoiceNo = String(inv.invoiceNo || "").toLowerCase();
-      const rowAcademicYear = String(inv.acYear?.acYear || inv.acYearLabel || inv.acYear || "").toLowerCase();
       const rowStudentName = String(inv.userId?.name || inv.studentId?.userId?.name || "").toLowerCase();
       const rowCourse = String(inv.courseNamesText || "").toLowerCase();
       const rowFeesType = String(inv.source || "").toLowerCase();
@@ -166,7 +184,6 @@ export default function BulkPaymentCreate() {
 
       return (
         (!invoiceNo || rowInvoiceNo.includes(invoiceNo)) &&
-        (!academicYear || rowAcademicYear.includes(academicYear)) &&
         (!studentName || rowStudentName.includes(studentName)) &&
         (!course || rowCourse.includes(course)) &&
         (!feesType || rowFeesType.includes(feesType)) &&
@@ -176,7 +193,6 @@ export default function BulkPaymentCreate() {
   }, [
     invoices,
     filterInvoiceNo,
-    filterAcademicYear,
     filterStudentName,
     filterCourse,
     filterFeesType,
@@ -204,7 +220,6 @@ export default function BulkPaymentCreate() {
   const hasActiveFilters = useMemo(() => {
     return [
       filterInvoiceNo,
-      filterAcademicYear,
       filterStudentName,
       filterCourse,
       filterFeesType,
@@ -212,7 +227,6 @@ export default function BulkPaymentCreate() {
     ].some((v) => String(v || "").trim() !== "");
   }, [
     filterInvoiceNo,
-    filterAcademicYear,
     filterStudentName,
     filterCourse,
     filterFeesType,
@@ -273,7 +287,6 @@ export default function BulkPaymentCreate() {
 
   const clearFilters = () => {
     setFilterInvoiceNo("");
-    setFilterAcademicYear("");
     setFilterStudentName("");
     setFilterCourse("");
     setFilterFeesType("");
@@ -296,17 +309,19 @@ export default function BulkPaymentCreate() {
       return;
     }
 
-    const items = Object.keys(selected)
-      .map((invoiceId) => {
-        const inv = invoices.find((x) => String(x._id) === String(invoiceId));
-        return {
-          invoiceId,
-          studentId: inv?.studentId,
-          amount: Number(selected[invoiceId]),
-          acYear: inv?.acYear,
-        };
-      })
-      .filter((x) => x.studentId && x.amount > 0);
+    const selectedYear = academicYears.find(y => y._id === selectedAcYear);
+    const byId = new Map(invoices.map(inv => [String(inv._id), inv]));
+    const items = [];
+    for (const [invoiceId, amount] of Object.entries(selected)) {
+      const inv = byId.get(invoiceId);
+      if (!selectedYear || !matchesScope(inv, schoolId, selectedAcYear) || !refId(inv.studentId)) {
+        showSwalAlert(tr("Error!"), oneYearOnly, "error");
+        return;
+      }
+      if (Number(amount) > 0) items.push({
+        invoiceId, studentId: inv.studentId, amount: Number(amount), acYear: selectedAcYear,
+      });
+    }
 
     if (items.length === 0) {
       showSwalAlert("Info", "Select at least one invoice with amount", "info");
@@ -321,8 +336,7 @@ export default function BulkPaymentCreate() {
     const school = schools.find(x=>x._id===schoolId);
     const schoolName = school ? formatNiswanLabel(school, "Niswan")
       : localStorage.getItem("schoolName") || user?.schoolId?.nameEnglish || schoolId;
-    const years = [...new Set(items.map(x=>x.acYear?.acYear ||
-      academicYears.find(y=>y._id===x.acYear)?.acYear || "–"))].join(", ");
+    const years = selectedYear.acYear;
     setReview({file:proof,school:schoolName,schoolId,acYear:selectedAcYear,years,mode,referenceNo,items});
   };
 
@@ -356,7 +370,8 @@ export default function BulkPaymentCreate() {
         showSwalAlert("Success!", `Batch created: ${resp.batchNo}`, "success");
       }
     } catch (e) {
-      showSwalAlert("Error!", proofFailure(e,t,stage,t[25]), "error");
+      showSwalAlert(tr("Error!"), e?.response?.data?.code === "BATCH_YEAR_MISMATCH"
+        ? oneYearOnly : proofFailure(e,t,stage,t[25]), "error");
     } finally {
       submitting.current=false;
       setUploadingProof(false);
@@ -392,32 +407,45 @@ export default function BulkPaymentCreate() {
         </div>
       ) : null}
 
-      {isHqAccounts ? (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 p-4">
-          <label htmlFor="fee-niswan-search" className="mb-1 block text-xs font-semibold text-slate-700">Niswan</label>
-          <SearchableNiswanSelect id="fee-niswan-search" schools={schools}
-            className="w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"
-            value={schoolId}
-            onChange={(event) => {
-              setSchoolId(event.target.value);
-              setSelected({});
-              setInvoices([]);
-              setProof(null);
-              setReview(null);
-            }}
-          >
-            <option value="">Search by Niswan code, name or address</option>
-            {[...(schools || [])]
-              .sort((a, b) => String(a?.code || "").localeCompare(String(b?.code || "")))
-              .map((school) => (
-                <option key={school._id} value={school._id}>
-                  {formatNiswanLabel(school, "Niswan")}
-                </option>
-              ))}
-          </SearchableNiswanSelect>
-          {schoolId && <p className="mt-1 whitespace-normal break-words text-xs text-slate-600">{formatNiswanLabel(schools.find((school) => String(school._id) === String(schoolId)))}</p>}
+      <div className="mb-4 grid items-start gap-4 rounded-md border border-sky-200 bg-sky-50 p-4 md:grid-cols-[14rem_minmax(0,1fr)]">
+        <div>
+          <label htmlFor="payment-year" className="mb-1 block text-xs font-semibold text-slate-700">{tr("Academic Year")}</label>
+          <select id="payment-year" className="w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"
+            value={selectedAcYear} disabled={!academicYears.length || Boolean(review)}
+            onChange={e => setSelectedAcYear(e.target.value)}>
+            {!academicYears.length && <option value="">—</option>}
+            {academicYears.map(y => (
+              <option key={y._id} value={y._id}>
+                {y.acYear}{y.active === "Active" ? " (" + tr("Active") + ")" : ""}
+              </option>
+            ))}
+          </select>
         </div>
-      ) : null}
+        {isHqAccounts && (
+          <div className="min-w-0">
+            <label htmlFor="fee-niswan-search" className="mb-1 block text-xs font-semibold text-slate-700">Niswan</label>
+            <SearchableNiswanSelect id="fee-niswan-search" schools={schools}
+              className="w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"
+              value={schoolId}
+              disabled={Boolean(review)}
+              onChange={event => setSchoolId(event.target.value)}
+            >
+              <option value="">Search by Niswan code, name or address</option>
+              {[...(schools || [])]
+                .sort((a, b) => String(a?.code || "").localeCompare(String(b?.code || "")))
+                .map((school) => (
+                  <option key={school._id} value={school._id}>
+                    {formatNiswanLabel(school, "Niswan")}
+                  </option>
+                ))}
+            </SearchableNiswanSelect>
+            {schoolId && <p className="mt-1 whitespace-normal break-words text-xs text-slate-600">{formatNiswanLabel(schools.find((school) => String(school._id) === String(schoolId)))}</p>}
+          </div>
+        )}
+        <p className="text-xs text-slate-700 md:col-span-2" role="status">
+          {yearsLoaded && !selectedAcYear ? yearUnavailable : oneYearOnly}
+        </p>
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-5 mb-4">
         {/* Mode card */}
@@ -702,14 +730,6 @@ export default function BulkPaymentCreate() {
                 placeholder="Invoice No"
                 value={filterInvoiceNo}
                 onChange={(e) => setFilterInvoiceNo(e.target.value)}
-              />
-
-              <input
-                type="text"
-                className="w-full rounded border p-2 text-sm"
-                placeholder="Academic Year"
-                value={filterAcademicYear}
-                onChange={(e) => setFilterAcademicYear(e.target.value)}
               />
 
               <input
